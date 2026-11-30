@@ -2,6 +2,9 @@ const httpStatus = require('http-status');
 const db = require('../models');
 const ApiError = require('../helper/ApiError');
 const { assertIndicadorNoEscopoOSS } = require('../helper/ossScopeHelper');
+const { normalizarCid } = require('../helper/filtroProducao');
+
+const cidOuNull = (cid) => (cid ? normalizarCid(cid) : null);
 
 const includeEscopo = (ossIdFiltro) => [{
   model: db.indicador,
@@ -36,6 +39,15 @@ const criar = async (value, ossIdFiltro = null) => {
     tipo_filtro: value.tipoFiltro,
     valor_filtro: value.valorFiltro,
     cbo: value.cbo || null,
+    cid: cidOuNull(value.cid),
+    rotulo: value.rotulo || null,
+    informativo: value.informativo ? 1 : 0,
+    deduz: value.deduz ? 1 : 0,
+    denominador: value.denominador ? 1 : 0,
+    uti: value.uti ? 1 : 0,
+    especialidade: value.especialidade || null,
+    carater: value.carater || null,
+    paciente_onco: value.pacienteOnco ? 1 : 0,
   });
 };
 
@@ -46,6 +58,15 @@ const atualizar = async (mapaId, value, ossIdFiltro = null) => {
   if (value.tipoFiltro !== undefined) registro.tipo_filtro = value.tipoFiltro;
   if (value.valorFiltro !== undefined) registro.valor_filtro = value.valorFiltro;
   if (value.cbo !== undefined) registro.cbo = value.cbo || null;
+  if (value.cid !== undefined) registro.cid = cidOuNull(value.cid);
+  if (value.rotulo !== undefined) registro.rotulo = value.rotulo || null;
+  if (value.informativo !== undefined) registro.informativo = value.informativo ? 1 : 0;
+  if (value.deduz !== undefined) registro.deduz = value.deduz ? 1 : 0;
+  if (value.denominador !== undefined) registro.denominador = value.denominador ? 1 : 0;
+  if (value.uti !== undefined) registro.uti = value.uti ? 1 : 0;
+  if (value.especialidade !== undefined) registro.especialidade = value.especialidade || null;
+  if (value.carater !== undefined) registro.carater = value.carater || null;
+  if (value.pacienteOnco !== undefined) registro.paciente_onco = value.pacienteOnco ? 1 : 0;
   if (value.ativo !== undefined) registro.ativo = value.ativo ? 1 : 0;
   await registro.save();
   return registro;

@@ -60,12 +60,22 @@ export default function PonteProducaoPage() {
   )
 
   const exportarExcel = () => {
-    const head = ['Contrato', 'Unidade', 'Código', 'Indicador', 'Informado', 'Apurado', 'Diferença', 'Divergência %']
-    const rows = linhasFlat.map(l => [
-      l.contrato, l.unidade, l.codigo, l.nome,
-      l.informado ?? '', l.registrado ?? '', l.diferenca ?? '',
-      l.divergenciaPerc != null ? l.divergenciaPerc.toFixed(1) : '',
-    ].join('\t'))
+    const head = ['Contrato', 'Unidade', 'Código', 'Indicador', 'Linha', 'Informado', 'Apurado', 'Diferença', 'Divergência %']
+    // Parcelas da composição (mesma regra da tela): logo abaixo do indicador, só com o apurado.
+    const rows = linhasFlat.flatMap(l => [
+      [
+        l.contrato, l.unidade, l.codigo, l.nome, 'Indicador',
+        l.informado ?? '', l.registrado ?? '', l.diferenca ?? '',
+        l.divergenciaPerc != null ? l.divergenciaPerc.toFixed(1) : '',
+      ],
+      ...(l.composicao.length > 1 || l.composicao.some(p => p.informativo)
+        ? l.composicao.map(p => [
+          l.contrato, l.unidade, l.codigo, p.rotulo,
+          p.informativo ? 'Parcela informativa (fora do total)' : p.registrado < 0 ? 'Dedução do total' : 'Parcela do total',
+          '', p.registrado, '', '',
+        ])
+        : []),
+    ].map(r => r.join('\t')))
     const tsv = [head.join('\t'), ...rows].join('\n')
     const url = URL.createObjectURL(new Blob([tsv], { type: 'text/tab-separated-values' }))
     const a = document.createElement('a')
@@ -154,6 +164,16 @@ export default function PonteProducaoPage() {
                             {l.nome}
                             {l.semMapeamento && (
                               <span className="ml-2 rounded-full bg-surface-alt px-1.5 py-0.5 text-[10px] text-text-muted">sem mapeamento</span>
+                            )}
+                            {(l.composicao.length > 1 || l.composicao.some(p => p.informativo)) && (
+                              <ul className="mt-1 space-y-0.5 text-xs text-text-muted">
+                                {l.composicao.map(p => (
+                                  <li key={p.rotulo}>
+                                    {p.rotulo}: <span className="font-mono">{fmtNum(p.registrado)}</span>
+                                    {p.informativo && ' (informativo, fora do total)'}
+                                  </li>
+                                ))}
+                              </ul>
                             )}
                           </td>
                           <td className="px-4 py-2 text-right font-mono">{fmtNum(l.informado)}</td>

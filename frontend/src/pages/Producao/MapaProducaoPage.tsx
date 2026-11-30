@@ -87,6 +87,8 @@ export default function MapaProducaoPage() {
                 <th className="px-4 py-3 text-left">Tipo</th>
                 <th className="px-4 py-3 text-left">Código</th>
                 <th className="px-4 py-3 text-left">CBO</th>
+                <th className="px-4 py-3 text-left">CID</th>
+                <th className="px-4 py-3 text-left">Rótulo</th>
                 <th className="px-4 py-3" />
               </tr>
             </thead>
@@ -98,6 +100,27 @@ export default function MapaProducaoPage() {
                   <td className="px-4 py-2.5">{m.tipo_filtro}</td>
                   <td className="px-4 py-2.5 font-mono">{m.valor_filtro}</td>
                   <td className="px-4 py-2.5 font-mono">{m.cbo || '—'}</td>
+                  <td className="px-4 py-2.5 font-mono">
+                    {m.cid || '—'}
+                    {m.carater && <span className="ml-1 text-xs text-text-muted">car. {m.carater}</span>}
+                    {Boolean(m.paciente_onco) && <span className="ml-1 text-xs text-text-muted">ou pac. APAC onco</span>}
+                    {m.especialidade && <span className="ml-1 text-xs text-text-muted">esp. {m.especialidade}</span>}
+                  </td>
+                  <td className="px-4 py-2.5">
+                    {m.rotulo || '—'}
+                    {Boolean(m.informativo) && (
+                      <span className="ml-2 rounded-full bg-surface-alt px-1.5 py-0.5 text-[10px] text-text-muted">informativo</span>
+                    )}
+                    {Boolean(m.deduz) && (
+                      <span className="ml-2 rounded-full bg-surface-alt px-1.5 py-0.5 text-[10px] text-text-muted">deduz</span>
+                    )}
+                    {Boolean(m.denominador) && (
+                      <span className="ml-2 rounded-full bg-surface-alt px-1.5 py-0.5 text-[10px] text-text-muted">denominador</span>
+                    )}
+                    {Boolean(m.uti) && (
+                      <span className="ml-2 rounded-full bg-surface-alt px-1.5 py-0.5 text-[10px] text-text-muted">UTI</span>
+                    )}
+                  </td>
                   <td className="px-4 py-2.5 text-right">
                     <div className="flex justify-end gap-1">
                       {canUpdate && (

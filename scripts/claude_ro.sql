@@ -33,6 +33,7 @@ GRANT SELECT ON oss.tb_indicadores             TO 'claude_ro'@'%', 'claude_sql'@
 GRANT SELECT ON oss.tb_mapa_producao           TO 'claude_ro'@'%', 'claude_sql'@'%';
 GRANT SELECT ON oss.tb_metas                   TO 'claude_ro'@'%', 'claude_sql'@'%';
 GRANT SELECT ON oss.tb_notas_explicativas      TO 'claude_ro'@'%', 'claude_sql'@'%';
+GRANT SELECT ON oss.tb_leito                    TO 'claude_ro'@'%', 'claude_sql'@'%';
 GRANT SELECT ON oss.tb_oss                     TO 'claude_ro'@'%', 'claude_sql'@'%';
 GRANT SELECT ON oss.tb_repasse_mensal          TO 'claude_ro'@'%', 'claude_sql'@'%';
 GRANT SELECT ON oss.tb_rubricas                TO 'claude_ro'@'%', 'claude_sql'@'%';

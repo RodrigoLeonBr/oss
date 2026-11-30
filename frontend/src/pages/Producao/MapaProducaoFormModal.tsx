@@ -14,7 +14,9 @@ interface Props {
   onFechar: () => void
 }
 
-const EMPTY: MapaFormData = { indicadorId: '', fonte: 'sia', tipoFiltro: 'grupo', valorFiltro: '', cbo: '' }
+const EMPTY: MapaFormData = {
+  indicadorId: '', fonte: 'sia', tipoFiltro: 'grupo', valorFiltro: '', cbo: '', cid: '', rotulo: '', informativo: false, deduz: false, denominador: false, uti: false, especialidade: '', carater: '', pacienteOnco: false,
+}
 
 const inputCls =
   'w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary'
@@ -31,6 +33,15 @@ export default function MapaProducaoFormModal({ registro, indicadores, onSalvo, 
           tipoFiltro: registro.tipo_filtro,
           valorFiltro: registro.valor_filtro,
           cbo: registro.cbo ?? '',
+          cid: registro.cid ?? '',
+          rotulo: registro.rotulo ?? '',
+          informativo: Boolean(registro.informativo),
+          deduz: Boolean(registro.deduz),
+          denominador: Boolean(registro.denominador),
+          uti: Boolean(registro.uti),
+          especialidade: registro.especialidade ?? '',
+          carater: registro.carater ?? '',
+          pacienteOnco: Boolean(registro.paciente_onco),
         }
       : EMPTY,
   )
@@ -58,15 +69,24 @@ export default function MapaProducaoFormModal({ registro, indicadores, onSalvo, 
     if (form.cbo && !/^\d{4}$|^\d{6}$/.test(form.cbo)) {
       setErro('CBO deve ter 4 (família) ou 6 (ocupação) dígitos'); return
     }
+    if (form.cid && !/^[A-Z]\d{2}(-[A-Z]\d{2})?(,[A-Z]\d{2}(-[A-Z]\d{2})?)*$/.test(form.cid)) {
+      setErro('CID: categorias de 3 caracteres ou faixas, ex.: C00-C97,D00-D09'); return
+    }
+    const bpi = form.fonte === 'bpi'
+    const internacao = form.fonte === 'sih' || form.fonte === 'aih' || form.fonte === 'diarias'
+    const cabecalho = form.fonte === 'aih' || form.fonte === 'diarias'
+    const payload = { ...form, carater: bpi ? form.carater || null : null, pacienteOnco: bpi && form.pacienteOnco, uti: internacao && form.uti, especialidade: cabecalho ? form.especialidade || null : null }
     setLoading(true)
     try {
       if (isEdit && registro) {
         // indicador não muda na edição (PUT não aceita indicadorId)
         await put(`/mapa-producao/${registro.mapa_id}`, {
           fonte: form.fonte, tipoFiltro: form.tipoFiltro, valorFiltro: form.valorFiltro, cbo: form.cbo || null,
+          cid: form.cid || null, rotulo: form.rotulo || null, informativo: form.informativo, deduz: form.deduz, denominador: form.denominador, uti: payload.uti,
+          carater: payload.carater, pacienteOnco: payload.pacienteOnco, especialidade: payload.especialidade,
         })
       } else {
-        await post('/mapa-producao', form)
+        await post('/mapa-producao', payload)
       }
       onSalvo()
     } catch (err) {
@@ -127,6 +147,11 @@ export default function MapaProducaoFormModal({ registro, indicadores, onSalvo, 
                   onChange={e => set('fonte', e.target.value as FonteProducao)} className={inputCls}>
                   <option value="sia">SIA (ambulatorial)</option>
                   <option value="sih">SIH (internação)</option>
+                  <option value="bpi">BPA-I (individualizado)</option>
+                  <option value="aih">AIH (cabeçalho: proc. principal)</option>
+                  <option value="bpa">BPA consolidado (SIA sem BPA-I)</option>
+                  <option value="apac">APAC (nº de APACs/pacientes)</option>
+                  <option value="diarias">Diárias AIH (pacientes-dia)</option>
                 </select>
               </div>
               <div>
@@ -157,6 +182,71 @@ export default function MapaProducaoFormModal({ registro, indicadores, onSalvo, 
                   className={`${inputCls} font-mono`} />
               </div>
             </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="mapa-cid" className="mb-1 block text-sm font-medium text-text-secondary">CID principal (opcional)</label>
+                <input id="mapa-cid" value={form.cid}
+                  onChange={e => set('cid', e.target.value.toUpperCase().replace(/[^A-Z0-9,-]/g, ''))}
+                  maxLength={60} placeholder="ex: C00-C97,D00-D09"
+                  className={`${inputCls} font-mono`} />
+              </div>
+              <div>
+                <label htmlFor="mapa-rotulo" className="mb-1 block text-sm font-medium text-text-secondary">Rótulo (opcional)</label>
+                <input id="mapa-rotulo" value={form.rotulo} onChange={e => set('rotulo', e.target.value)}
+                  maxLength={80} placeholder="agrupa filtros na composição" className={inputCls} />
+              </div>
+            </div>
+
+            {form.fonte === 'bpi' && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="mapa-carater" className="mb-1 block text-sm font-medium text-text-secondary">Caráter</label>
+                  <select id="mapa-carater" value={form.carater} onChange={e => set('carater', e.target.value)} className={inputCls}>
+                    <option value="">Todos</option>
+                    <option value="01">01 Eletivo</option>
+                    <option value="02">02 Urgência</option>
+                  </select>
+                </div>
+                <label className="flex items-center gap-2 self-end pb-2 text-sm text-text-secondary">
+                  <input type="checkbox" checked={form.pacienteOnco} onChange={e => set('pacienteOnco', e.target.checked)} />
+                  Ou paciente com APAC onco (0304)
+                </label>
+              </div>
+            )}
+
+            {(form.fonte === 'aih' || form.fonte === 'diarias') && (
+              <div>
+                <label htmlFor="mapa-esp" className="mb-1 block text-sm font-medium text-text-secondary">Especialidade do leito (AIH)</label>
+                <select id="mapa-esp" value={form.especialidade} onChange={e => set('especialidade', e.target.value)} className={inputCls}>
+                  <option value="">Todas</option>
+                  <option value="01">01 Cirúrgico</option>
+                  <option value="02">02 Obstétrico</option>
+                  <option value="03">03 Clínico</option>
+                  <option value="05">05 Psiquiatria</option>
+                  <option value="07">07 Pediátrico</option>
+                </select>
+              </div>
+            )}
+
+            <label className="flex items-center gap-2 text-sm text-text-secondary">
+              <input type="checkbox" checked={form.informativo} onChange={e => set('informativo', e.target.checked)} />
+              Informativo: mostra na composição, fora do total apurado
+            </label>
+            <label className="flex items-center gap-2 text-sm text-text-secondary">
+              <input type="checkbox" checked={form.deduz} onChange={e => set('deduz', e.target.checked)} />
+              Deduz: subtrai do total (ex.: subgrupo menos um procedimento)
+            </label>
+            <label className="flex items-center gap-2 text-sm text-text-secondary">
+              <input type="checkbox" checked={form.denominador} onChange={e => set('denominador', e.target.checked)} />
+              Denominador: com ele, o apurado vira taxa = demais filtros ÷ denominador × 100
+            </label>
+            {(form.fonte === 'sih' || form.fonte === 'aih' || form.fonte === 'diarias') && (
+              <label className="flex items-center gap-2 text-sm text-text-secondary">
+                <input type="checkbox" checked={form.uti} onChange={e => set('uti', e.target.checked)} />
+                {form.fonte === 'diarias' ? 'Soma diárias de UTI (em vez das de enfermaria)' : 'Só AIH com diárias de UTI'}
+              </label>
+            )}
           </div>
 
           {/* Footer */}

@@ -1,4 +1,4 @@
-export type FonteProducao = 'sia' | 'sih'
+export type FonteProducao = 'sia' | 'sih' | 'bpi' | 'aih' | 'bpa' | 'apac' | 'diarias'
 export type TipoFiltro = 'grupo' | 'subgrupo' | 'forma' | 'procedimento'
 
 export interface MapaRecord {
@@ -8,6 +8,15 @@ export interface MapaRecord {
   tipo_filtro: TipoFiltro
   valor_filtro: string
   cbo: string | null
+  cid: string | null
+  rotulo: string | null
+  informativo: number
+  deduz: number
+  denominador: number
+  uti: number
+  especialidade: string | null
+  carater: string | null
+  paciente_onco: number
   ativo: number
   indicador?: { nome: string; unidade?: { nome: string } }
 }
@@ -18,7 +27,19 @@ export interface MapaFormData {
   tipoFiltro: TipoFiltro
   valorFiltro: string
   cbo: string
+  cid: string
+  rotulo: string
+  informativo: boolean
+  deduz: boolean
+  denominador: boolean
+  uti: boolean
+  especialidade: string
+  carater: string
+  pacienteOnco: boolean
 }
+
+/** Parcela do apurado por rótulo do mapa; informativo = fora do total. */
+export interface ParcelaComposicao { rotulo: string; registrado: number; informativo: boolean }
 
 export interface LinhaComparacao {
   indicadorId: string
@@ -29,6 +50,7 @@ export interface LinhaComparacao {
   diferenca: number | null
   divergenciaPerc: number | null
   semMapeamento: boolean
+  composicao: ParcelaComposicao[]
 }
 
 export interface Comparacao {
@@ -48,6 +70,7 @@ export interface LinhaConfronto {
   diferenca: number | null
   divergenciaPerc: number | null
   semMapeamento: boolean
+  composicao: ParcelaComposicao[]
 }
 export interface Subtotais { informado: number; registrado: number; diferenca: number }
 export interface UnidadeConfronto {
