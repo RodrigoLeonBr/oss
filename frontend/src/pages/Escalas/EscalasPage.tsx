@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { Loader2, AlertCircle, Search } from 'lucide-react'
 import { useApi, ApiError } from '../../hooks/useApi'
 import type { Grade, ProfissionalBusca, SetorResumo } from './types'
-import { unwrap, AREA_LABEL, fmtH } from './types'
+import { unwrap, AREA_LABEL, fmtH, gradePorMes, mesAbrev } from './types'
 import GradeMes from './GradeMes'
 import DiaADia from './DiaADia'
 import ContratoApresentado from './ContratoApresentado'
@@ -32,6 +32,9 @@ export default function EscalasPage() {
   const [params, setParams] = useSearchParams()
   const aba = ABAS.find(a => a.v === params.get('aba'))?.v ?? 'setor'
   const mes = params.get('mes') ?? mesAnterior()
+  // Fim do período (só na aba profissional); ignorado se anterior ao início.
+  const ateParam = params.get('ate')
+  const ate = aba === 'profissional' && ateParam && ateParam > mes ? ateParam : null
   const unidadeId = params.get('unidade') ?? ''
   const setorId = params.get('setor') ?? ''
   const profissionalId = params.get('prof') ?? ''
@@ -75,11 +78,11 @@ export default function EscalasPage() {
     if (!q) { setGrade(null); return }
     setLoading(true); setErro(null)
     try {
-      setGrade(unwrap<Grade>(await get(`/escalas/grade?mes=${mes}-01&${q}`) as never))
+      setGrade(unwrap<Grade>(await get(`/escalas/grade?mes=${mes}-01&${q}${ate ? `&ate=${ate}-01` : ''}`) as never))
     } catch (e) {
       setGrade(null); setErro(e instanceof ApiError ? e.message : 'Erro ao carregar a escala.')
     } finally { setLoading(false) }
-  }, [get, aba, mes, unidadeId, setorId, profissionalId])
+  }, [get, aba, mes, ate, unidadeId, setorId, profissionalId])
 
   useEffect(() => { carregarGrade() }, [carregarGrade])
 
@@ -119,9 +122,15 @@ export default function EscalasPage() {
 
       <div className="flex flex-wrap items-end gap-3 rounded-xl border border-border-subtle bg-surface p-4">
         <label className="flex flex-col gap-1 text-sm">
-          <span className="text-text-muted">Mês</span>
+          <span className="text-text-muted">{aba === 'profissional' ? 'De' : 'Mês'}</span>
           <input type="month" value={mes} onChange={e => e.target.value && setParam({ mes: e.target.value })} className={selectCls} />
         </label>
+        {aba === 'profissional' && (
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-text-muted">Até</span>
+            <input type="month" value={ate ?? mes} min={mes} onChange={e => setParam({ ate: e.target.value > mes ? e.target.value : null })} className={selectCls} />
+          </label>
+        )}
         {precisaUnidade && (
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-text-muted">Unidade</span>
@@ -228,7 +237,19 @@ export default function EscalasPage() {
           {profissionalId && grade && (
             <>
               {nomeProf && <h2 className="text-sm font-semibold uppercase tracking-wider text-primary">{nomeProf}</h2>}
-              <GradeMes grade={grade} linhaPor="setor" nomeArquivo={`escala-${nomeProf || profissionalId}-${mes}.tsv`} />
+              {ate && (
+                <div className="text-sm text-text-secondary">
+                  Período {mesAbrev(mes)} a {mesAbrev(ate)}: previsto <strong className="font-mono">{grade.totais.previsto.plantoes}</strong> pl · <strong className="font-mono">{fmtH(grade.totais.previsto.horas)}</strong> h ·
+                  realizado <strong className="font-mono text-status-ok">{grade.totais.realizado.plantoes}</strong> pl · <strong className="font-mono text-status-ok">{fmtH(grade.totais.realizado.horas)}</strong> h ·
+                  não realizado <strong className="font-mono">{grade.totais.naoRealizado}</strong>
+                </div>
+              )}
+              {ate
+                ? gradePorMes(grade).map((g, i) => (
+                  <GradeMes key={g.mes} grade={g.grade} linhaPor="setor" titulo={mesAbrev(g.mes)} legenda={i === 0}
+                    nomeArquivo={`escala-${nomeProf || profissionalId}-${g.mes}.tsv`} />
+                ))
+                : <GradeMes grade={grade} linhaPor="setor" nomeArquivo={`escala-${nomeProf || profissionalId}-${mes}.tsv`} />}
             </>
           )}
           {!profissionalId && <div className="py-16 text-center text-sm text-text-muted">Busque um profissional.</div>}

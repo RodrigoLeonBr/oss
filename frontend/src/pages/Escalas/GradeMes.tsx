@@ -10,6 +10,9 @@ interface Props {
   /** 'profissional' = linha por profissional (visão do setor); 'setor' = linha por unidade·setor (visão do profissional) */
   linhaPor: 'profissional' | 'setor'
   nomeArquivo: string
+  /** Rótulo do mês (ex.: 'jan/26') quando a grade faz parte de um período */
+  titulo?: string
+  legenda?: boolean
 }
 
 interface Linha {
@@ -34,7 +37,7 @@ function rotulo(p: Plantao) {
 
 const NOME_TURNO: Record<Turno, string> = { dia: 'Dia (07–19)', noite: 'Noite (19–07)' }
 
-export default function GradeMes({ grade, linhaPor, nomeArquivo }: Props) {
+export default function GradeMes({ grade, linhaPor, nomeArquivo, titulo, legenda = true }: Props) {
   const [visao, setVisao] = useState<Visao>('ambos')
   const porSetor = linhaPor === 'profissional'
 
@@ -118,6 +121,7 @@ export default function GradeMes({ grade, linhaPor, nomeArquivo }: Props) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border-subtle bg-surface px-4 py-3 text-sm">
+        {titulo && <span className="rounded-md bg-primary px-2 py-0.5 font-mono text-sm font-bold uppercase text-white">{titulo}</span>}
         <span>Previsto: <strong className="font-mono">{t.previsto.plantoes}</strong> pl · <strong className="font-mono">{fmtH(t.previsto.horas)}</strong> h</span>
         <span>Realizado: <strong className="font-mono text-status-ok">{t.realizado.plantoes}</strong> pl · <strong className="font-mono text-status-ok">{fmtH(t.realizado.horas)}</strong> h</span>
         <span>Não realizado: <strong className={`font-mono ${t.naoRealizado ? 'text-status-warn' : ''}`}>{t.naoRealizado}</strong></span>
@@ -144,7 +148,7 @@ export default function GradeMes({ grade, linhaPor, nomeArquivo }: Props) {
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-3 text-xs text-text-muted">
+      {legenda && <div className="flex flex-wrap gap-3 text-xs text-text-muted">
         {LEGENDA.map(l => (
           <span key={l.label} className="inline-flex items-center gap-1.5">
             <span className={`inline-block h-3 w-3 rounded border ${l.cls}`} />{l.label}
@@ -157,7 +161,7 @@ export default function GradeMes({ grade, linhaPor, nomeArquivo }: Props) {
           </>
         )}
         <span className="text-text-faint">Célula = hora de início (s = sobreaviso). Passe o mouse para detalhes.</span>
-      </div>
+      </div>}
 
       {linhas.length === 0 ? (
         <div className="rounded-2xl border border-status-bad-border bg-status-bad-bg py-12 text-center text-sm text-status-bad">

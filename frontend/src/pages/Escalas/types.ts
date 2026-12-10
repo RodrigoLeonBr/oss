@@ -186,3 +186,23 @@ export function baixarTsv(nome: string, head: string[], rows: (string | number)[
   a.click()
   URL.revokeObjectURL(url)
 }
+
+const MESES_ABREV = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
+/** 'YYYY-MM' → 'jan/26' */
+export const mesAbrev = (ym: string) => `${MESES_ABREV[Number(ym.slice(5, 7)) - 1]}/${ym.slice(2, 4)}`
+
+/** Grade de um período → uma grade por mês (mesma regra de totais do backend). */
+export function gradePorMes(grade: Grade): { mes: string; grade: Grade }[] {
+  const meses = [...new Set(grade.dias.map(d => d.slice(0, 7)))]
+  return meses.map(mes => {
+    const plantoes = grade.plantoes.filter(p => p.data.startsWith(mes))
+    const totais = { previsto: { plantoes: 0, horas: 0 }, realizado: { plantoes: 0, horas: 0 }, naoRealizado: 0, vagos: 0 }
+    plantoes.forEach(p => {
+      if (p.classe !== 'ausencia') { totais.previsto.plantoes += 1; totais.previsto.horas += p.horas }
+      if (p.classe === 'realizado') { totais.realizado.plantoes += 1; totais.realizado.horas += p.horas }
+      if (p.classe === 'nao_realizado') totais.naoRealizado += 1
+      if (!p.profissionalId) totais.vagos += 1
+    })
+    return { mes, grade: { dias: grade.dias.filter(d => d.startsWith(mes)), plantoes, totais } }
+  })
+}
