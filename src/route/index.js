@@ -16,6 +16,7 @@ const ponteProducaoRoute = require('./ponteProducaoRoute');
 const financeiroRoute = require('./financeiroRoute');
 const escalaRoute = require('./escalaRoute');
 const backupRoute = require('./backupRoute');
+const producaoImportacaoRoute = require('./producaoImportacaoRoute');
 
 const router = express.Router();
 
@@ -41,6 +42,7 @@ const defaultRoutes = [
     { path: '/financeiro', route: financeiroRoute },
     { path: '/escalas', route: escalaRoute },
     { path: '/backup', route: backupRoute },
+    { path: '/producao-importacao', route: producaoImportacaoRoute },
 ];
 
 defaultRoutes.forEach((route) => {

@@ -53,11 +53,13 @@ Toda ferramenta aceita `formato` (`md`, o padrão, com tabelas prontas, fonte e 
 | Cadastro | `listar_contratos`, `detalhar_contrato`, `listar_unidades`, `listar_indicadores` |
 | Desempenho | `cumprimento_metas` (mesmos números do Relatório CMS), `nao_cumpridos`, `comparar_periodos`, `serie_indicador`, `notas_explicativas`, `pendencias_lancamento` |
 | Financeiro | `repasse_descontos`, `percentual_recebimento`, `execucao_financeira` |
-| Produção SIA/SIH | `ponte_producao`, `producao_sigtap` |
+| Produção SIA/SIH | `ponte_producao`, `producao_sigtap` (leem `tb_producao_fato`, cópia agregada do banco producao importada em Administração › Importar produção SUS; SIA por competência, SIH por movimento) |
 | Escalas | `efetivo_escalas`, `cobertura_plantao` (nomes só com `identificar=true`, registrado no log) |
 | Documentos | `listar_prestacoes`, `catalogo_documentos`, `buscar_vault`, `ler_documento`, `acervo_relatorios`, `planilha_indicadores` |
 | Redação | **`pacote_relatorio`**, `relatorio_anterior`, `checar_numeracao` |
 | Livre | `consulta_sql` (SELECT/WITH/SHOW/DESCRIBE/EXPLAIN, 30 s, usuário `claude_sql`) |
+
+Tabelas da produção SUS agregada (sem dado de paciente) legíveis por `consulta_sql`: `tb_producao_fato`, `tb_producao_carga`, `tb_sigtap_procedimento`, `tb_sigtap_forma`, `tb_cbo` e a visão `vw_producao_conselho` (contagem de 1 a 4 suprimida; usada pelo acesso do Conselho, `scripts/conselho_ro.sql`).
 
 **Catálogo e busca no vault**: `catalogo_documentos` e `buscar_vault` leem `prestacao-vault/indice/vault.db` (SQLite com FTS5, gerado por `npm run catalogo:atualizar`; requer Node 22.13+). A busca é por frase exata, sem acento e sem caixa, com filtros `ano`, `unidade`, `mes` e `tipo`, e devolve página e linha; aceita operadores FTS5 (`AND`, `OR`, `NOT`, `*`). Sem o índice, `buscar_vault` volta à varredura dos `.md`. O estado do acervo (PDFs, `.md`, pendências, erros) está em `prestacao-vault/ESTADO.md`.
 

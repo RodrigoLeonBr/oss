@@ -172,7 +172,7 @@ parcela aparece negativa, com rótulo `(−) …`; no Excel do Confronto sai com
 
 Coluna `uti` (1 = só AIH com diárias de UTI; fontes `sih`/`aih`).
 
-Fonte `bpa` = `s_prd` só com `PRD_ORG = 'BPA'` (BPA consolidado: sem CID nem caráter). Fonte `apac` = nº de APACs distintas
+Fonte `bpa` = `s_prd` com `PRD_ORG IN ('BPA','SMM')` (BPA consolidado + mamografia SMM; sem caráter). Fonte `apac` = nº de APACs distintas
 (`COUNT(DISTINCT prd_cmp, PRD_APANUM)`, `PRD_ORG = 'APA'`): pacientes por competência, somados mês a mês num período.
 
 ### Taxa de ocupação (fonte `diarias` + `tb_leito`; cadastrado 29/11/2026)
@@ -242,3 +242,19 @@ Export PDF/Excel, snapshot persistido da comparação, regra de negócio sobre d
 `model.create()` devolve a instância com o PK ainda como `Literal '(UUID())'` (MySQL não
 retorna o PK gerado). Sempre `findByPk` antes de `.destroy()`/`.update()` — vale para todo o
 repo (todos os models usam `DEFAULT (UUID())`). Os services `remover`/`atualizar` já fazem isso.
+
+## Banco local da produção (fase 1, 2026-12-11)
+
+Cópia agregada do `producao` em `tb_producao_fato` (por CNES × competência × movimento × procedimento
++ dimensões, sem dado de paciente) e `tb_producao_carga` (uma linha por importação de sistema × movimento,
+com conferência). Importação manual em **Administração › Importar produção SUS** (`/api/producao-importacao`,
+módulo `producao_importacao`, só admin) ou `node src/db/carregaProducao.js --movimento=AAAAMM`.
+Desde 2026-12-11 (fase 2) a ponte e o MCP leem `tb_producao_fato`; o `producao` só é lido na importação. Desenho: `docs/superpowers/specs/2026-12-10-banco-producao-local-design.md`.
+
+### Base do período (fase 3)
+
+`?base=competencia|movimento` em `/ponte-producao` e `/ponte-producao/periodo` (seletor "Base do período" na tela; `base`
+nas ferramentas MCP `ponte_producao` e `producao_sigtap`). **Competência** = mês de realização (SIA `prd_cmp`; AIH pelo mês de
+`DT_INT`). **Movimento** = mês de apresentação ao SUS. Sem `base`: SIA por competência e SIH (aih, aih_pa, diárias) por movimento.
+Com `base`, vale para todas as fontes. Mamografia (SMM), APAC e AIH chegam com atraso: o movimento de um mês inclui produção de
+competências anteriores.

@@ -23,6 +23,8 @@ export default function PonteProducaoPage() {
   const [filtros, setFiltros] = useState<Filtros>({
     mes: '', periodo: 'mes', escopo: 'todos', contratoId: '', unidadeId: '',
   })
+  // '' = padrão (SIA por competência de realização, SIH por movimento de apresentação)
+  const [base, setBase] = useState<'' | 'competencia' | 'movimento'>('')
   const [data, setData] = useState<ConfrontoPeriodo | null>(null)
   const [loading, setLoading] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
@@ -42,14 +44,14 @@ export default function PonteProducaoPage() {
     setLoading(true); setErro(null)
     try {
       const r = await get<{ data: ConfrontoPeriodo } | ConfrontoPeriodo>(
-        `/ponte-producao/periodo?${toQuery(filtros)}`,
+        `/ponte-producao/periodo?${toQuery(filtros)}${base ? `&base=${base}` : ''}`,
       )
       setData(unwrap<ConfrontoPeriodo>(r))
     } catch (e) {
       setErro(e instanceof ApiError ? e.message : 'Erro ao gerar confronto.')
       setData(null)
     } finally { setLoading(false) }
-  }, [get, filtros])
+  }, [get, filtros, base])
 
   useEffect(() => { fetchData() }, [fetchData])
 
@@ -97,8 +99,8 @@ export default function PonteProducaoPage() {
         <div>
           <h1 className="text-xl font-bold text-text-primary">Confronto de Produção</h1>
           <p className="text-sm text-text-muted">
-            Apresentado na prestação de contas × apurado no faturamento (SIA/SIH). Produção pode ter
-            defasagem de competência.
+            Apresentado na prestação de contas × apurado no faturamento (SIA/SIH). Competência é o mês de
+            realização; movimento é o mês de apresentação ao SUS (AIH, mamografia e APAC chegam com atraso).
           </p>
         </div>
         {data && linhasFlat.length > 0 && (
@@ -110,6 +112,16 @@ export default function PonteProducaoPage() {
       </div>
 
       <RelatorioFiltros value={filtros} onChange={setFiltros}>
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="text-slate-500">Base do período</span>
+          <select value={base} onChange={e => setBase(e.target.value as typeof base)}
+            title="Competência = mês em que o procedimento foi realizado. Movimento = mês em que foi apresentado ao SUS."
+            className="rounded-lg border border-border-light bg-surface-light px-3 py-2 text-sm dark:border-border-dark dark:bg-surface-dark">
+            <option value="">Padrão (SIA competência · SIH movimento)</option>
+            <option value="competencia">Competência (realização) — SIA e SIH</option>
+            <option value="movimento">Movimento (apresentação) — SIA e SIH</option>
+          </select>
+        </label>
         {loading && <Loader2 size={18} className="mb-2 animate-spin text-primary" />}
       </RelatorioFiltros>
 

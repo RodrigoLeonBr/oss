@@ -8,7 +8,6 @@ const RelatorioCmsService = require('../../service/RelatorioCmsService');
 const AcompanhamentoService = require('../../service/AcompanhamentoService');
 const RecebimentoService = require('../../service/RecebimentoService');
 const PonteProducaoService = require('../../service/PonteProducaoService');
-const { pingProducao } = require('../../config/producaoDb');
 
 const q = (sql, replacements = {}) => {
     return db.sequelize.query(sql, { type: QueryTypes.SELECT, replacements });
@@ -146,6 +145,12 @@ const data = z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .describe('AAAA-MM-DD');
+const baseProducao = z
+    .enum(['competencia', 'movimento'])
+    .optional()
+    .describe(
+        'Base do período da produção: competencia (mês de realização) ou movimento (mês de apresentação ao SUS). Omitida: SIA por competência, SIH por movimento.',
+    );
 
 const n = (v) => {
     return v == null ? null : Number(v);
@@ -942,17 +947,15 @@ const ferramentas = [
             ano: ano.optional(),
             periodo: periodo.optional(),
             mes,
+            base: baseProducao,
         },
         async executar(p) {
             const u = await unidadePor(p.unidade);
-            if (!(await pingProducao())) {
-                throw new Error('banco producao indisponível (consultaprod fora do ar)');
-            }
             let linhas;
             let rotulo;
             if (p.competencia) {
                 const r = await PonteProducaoService.comparar(
-                    { unidadeId: u.unidade_id, competencia: p.competencia },
+                    { unidadeId: u.unidade_id, competencia: p.competencia, base: p.base },
                     null,
                 );
                 linhas = r.linhas;
@@ -963,7 +966,13 @@ const ferramentas = [
                 }
                 const j = janela(p.ano, p.periodo, p.mes);
                 const r = await PonteProducaoService.compararPeriodo(
-                    { mes: j.mes, periodo: j.periodo, escopo: 'unidade', unidadeId: u.unidade_id },
+                    {
+                        mes: j.mes,
+                        periodo: j.periodo,
+                        escopo: 'unidade',
+                        unidadeId: u.unidade_id,
+                        base: p.base,
+                    },
                     null,
                 );
                 linhas = (r.contratos || []).flatMap((c) => {
@@ -975,7 +984,7 @@ const ferramentas = [
             }
             return {
                 titulo: `Ponte de produção: ${u.sigla}, ${rotulo}`,
-                fonte: 'sistema OSS (informado) e banco producao SIA/SIH (registrado)',
+                fonte: 'sistema OSS (informado) e produção SIA/SIH importada em tb_producao_fato (registrado)',
                 dados: linhas,
                 tabelas: [
                     {
@@ -1012,14 +1021,12 @@ const ferramentas = [
                 .string()
                 .regex(/^(\d{4}|\d{6})$/)
                 .optional(),
+            base: baseProducao,
         },
         async executar(p) {
             const cnes = p.cnes || (p.unidade && (await unidadePor(p.unidade)).cnes);
             if (!cnes) {
                 throw new Error('informe unidade (com CNES cadastrado) ou cnes');
-            }
-            if (!(await pingProducao())) {
-                throw new Error('banco producao indisponível (consultaprod fora do ar)');
             }
             const tipo = { 2: 'grupo', 4: 'subgrupo', 6: 'forma', 10: 'procedimento' }[
                 p.codigo.length
@@ -1043,6 +1050,8 @@ const ferramentas = [
                         tipo,
                         p.codigo,
                         p.cbo || null,
+                        null,
+                        { base: p.base },
                     ),
                 });
                 if (linhas.length > 36) {
@@ -1051,7 +1060,7 @@ const ferramentas = [
             }
             return {
                 titulo: `Produção ${p.fonte.toUpperCase()} ${tipo} ${p.codigo}, CNES ${cnes}`,
-                fonte: `banco producao (${p.fonte.toUpperCase()}, quantidade apresentada)`,
+                fonte: `tb_producao_fato (${p.fonte.toUpperCase()}, quantidade apresentada; SIA por competência, SIH por movimento)`,
                 dados: linhas,
                 tabelas: [
                     {

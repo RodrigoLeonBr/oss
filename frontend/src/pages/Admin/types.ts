@@ -21,7 +21,7 @@ export const PERFIL_LABELS: Record<Perfil, string> = {
 export const MODULOS_LIST = [
   'dashboard', 'entrada_mensal', 'aprovacao', 'relatorios', 'financeiro', 'escalas',
   'perfil_oss', 'oss', 'contratos', 'unidades',
-  'indicadores', 'metas', 'usuarios', 'permissoes', 'backup',
+  'indicadores', 'metas', 'usuarios', 'permissoes', 'backup', 'producao_importacao',
 ] as const
 
 export const MODULO_LABELS: Record<string, string> = {
@@ -40,6 +40,7 @@ export const MODULO_LABELS: Record<string, string> = {
   usuarios:       'Usuários',
   permissoes:     'Permissões',
   backup:         'Backup / Restauração',
+  producao_importacao: 'Importar produção SUS',
 }
 
 export interface UsuarioFormData {

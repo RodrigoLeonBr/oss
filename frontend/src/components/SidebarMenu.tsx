@@ -5,13 +5,15 @@ import {
   Building2, Building, FileText, Hospital, Target, BarChart3,
   ChevronDown, X, Heart, Users, Shield, Settings,
   GitCompareArrows, Layers, Percent,
-  Wallet, CalendarDays, DatabaseBackup,
+  Wallet, CalendarDays, DatabaseBackup, DatabaseZap,
 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 
 export interface SidebarProps {
   isOpen: boolean
   onToggle: () => void
+  /** desktop (md+): menu ocultado pelo botão sanduíche do Header */
+  ocultoDesktop?: boolean
 }
 
 interface NavItem {
@@ -70,11 +72,12 @@ const MENU_GROUPS: MenuGroup[] = [
       { to: '/admin/usuarios',   label: 'Usuários',   icon: <Users size={14} />,  modulo: 'usuarios' },
       { to: '/admin/permissoes', label: 'Permissões', icon: <Shield size={14} />, modulo: 'permissoes' },
       { to: '/admin/backup',     label: 'Backup / Restauração', icon: <DatabaseBackup size={14} />, modulo: 'backup' },
+      { to: '/admin/importar-producao', label: 'Importar produção SUS', icon: <DatabaseZap size={14} />, modulo: 'producao_importacao' },
     ],
   },
 ]
 
-const SidebarMenu: React.FC<SidebarProps> = ({ isOpen, onToggle }) => {
+const SidebarMenu: React.FC<SidebarProps> = ({ isOpen, onToggle, ocultoDesktop = false }) => {
   const { user, canDo } = useAuth()
   const location = useLocation()
   const navRef = useRef<HTMLElement>(null)
@@ -139,7 +142,7 @@ const SidebarMenu: React.FC<SidebarProps> = ({ isOpen, onToggle }) => {
     <>
       {isOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm md:hidden"
+          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm md:hidden print:hidden"
           onClick={onToggle}
           aria-hidden="true"
         />
@@ -148,7 +151,7 @@ const SidebarMenu: React.FC<SidebarProps> = ({ isOpen, onToggle }) => {
         id="sidebar-menu"
         aria-label="Menu de navegação principal"
         className={[
-          'fixed left-0 top-0 z-50 flex h-screen w-64 md:w-72 flex-col',
+          'fixed left-0 top-0 z-50 flex h-screen w-64 md:w-72 flex-col print:hidden',
           'bg-gradient-to-b from-blue-50 to-indigo-100',
           'dark:from-slate-900/95 dark:to-slate-900',
           'border-r border-blue-200 dark:border-slate-700',
@@ -156,6 +159,7 @@ const SidebarMenu: React.FC<SidebarProps> = ({ isOpen, onToggle }) => {
           'transition-transform duration-300 ease-in-out',
           'md:relative md:translate-x-0 md:z-auto md:left-auto md:top-auto',
           isOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full',
+          ocultoDesktop ? 'md:hidden' : '',
         ].join(' ')}
       >
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-blue-200 dark:border-slate-700 px-4">

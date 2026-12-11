@@ -1,8 +1,7 @@
 const { QueryTypes, Op } = require('sequelize');
 const httpStatus = require('http-status');
 const db = require('../models');
-const { producaoDb, pingProducao } = require('../config/producaoDb');
-const { clausulaFiltro, clausulaCbo, clausulaCid } = require('../helper/filtroProducao');
+const { validarValorFiltro, validarCbo, normalizarCid } = require('../helper/filtroProducao');
 const { janelaDoPeriodo } = require('../helper/periodoRelatorio');
 const ApiError = require('../helper/ApiError');
 const {
@@ -68,94 +67,81 @@ function montarComparacao({
   });
 }
 
+// Fonte do mapa → leitura em tb_producao_fato (banco local; spec 2026-12-10-banco-producao-local).
+// Período padrão: SIA pela competência de realização, SIH pelo movimento (apresentação).
+const FONTE_FATO = {
+  sia: { where: "origem IN ('bpa_c','bpa_i','apac')", periodo: 'competencia' },
+  bpa: { where: "(origem = 'bpa_c' OR (origem = 'bpa_i' AND org = 'SMM'))", periodo: 'competencia' },
+  bpi: { where: "origem = 'bpa_i'", periodo: 'competencia' },
+  apac: { where: "origem = 'apac'", periodo: 'competencia' },
+  sih: { where: "origem = 'aih_pa'", periodo: 'movimento' },
+  aih: { where: "origem = 'aih'", periodo: 'movimento' },
+  diarias: { where: "origem = 'aih'", periodo: 'movimento' },
+};
+// base do período: competencia (realização) ou movimento (apresentação); sem base, o padrão de cada fonte.
+const BASES = ['competencia', 'movimento'];
+// APACs distintas: coluna dist_* do nível do filtro (exata para filtro de prefixo único).
+const DIST = {
+  procedimento: 'dist_proc', forma: 'dist_forma', subgrupo: 'dist_subgrupo', grupo: 'dist_grupo',
+};
+
+/** CID principal por categoria (3 car.), faixas inclusivas, sobre cid3 do fato. */
+function cidFato(cid, replacements) {
+  return `(${normalizarCid(cid).split(',').map((faixa, i) => {
+    const [ini, fim = ini] = faixa.split('-');
+    replacements[`cidIni${i}`] = ini;
+    replacements[`cidFim${i}`] = fim;
+    return `cid3 BETWEEN :cidIni${i} AND :cidFim${i}`;
+  }).join(' OR ')})`;
+}
+
 /**
- * Soma a produção (apresentada) de um filtro para um CNES e faixa de competências.
- * cmpIni/cmpFim = 'AAAAMM' (inclusive). cbo opcional (prefixo). Mês único → cmpIni=cmpFim.
- * cid opcional ("C00-C97,D00-D09"): SIA filtra PRD_CIDPRI (só BPA-I traz CID); BPI filtra BPI_CID;
- * SIH filtra o diagnóstico principal da AIH (join s_aih).
- * SIH: s_aih_pa tem uma linha por procedimento × participante (CBO); cbo '000000'
- * (linha do serviço hospitalar) conta 1 por procedimento realizado.
+ * Soma a produção de um filtro do mapa para um CNES e faixa de competências (AAAAMM, inclusive),
+ * lendo o banco local tb_producao_fato. Mesma semântica das fontes de antes (ver FONTE_FATO):
+ * sia/bpa/bpi = quantidade apresentada; apac = APACs distintas; aih = AIHs (cabeçalho);
+ * diarias = pacientes-dia (DIARIAS ou DIARIAS_UTI); sih = itens do corpo da AIH (cbo 000000 = 1 por procedimento).
+ * bpi: cid e paciente_onco juntos valem um OU outro.
+ * `base` força o período (competencia | movimento) para qualquer fonte; omitida, vale o padrão da fonte.
  */
 async function somaProducaoFiltro(
   cnes, cmpIni, cmpFim, fonte, tipoFiltro, valorFiltro, cbo = null, cid = null,
-  { carater = null, pacienteOnco = false, uti = false, especialidade = null } = {},
+  {
+    carater = null, pacienteOnco = false, uti = false, especialidade = null, base = null,
+  } = {},
 ) {
-  if (fonte !== 'bpi' && (carater || pacienteOnco)) {
-    throw new Error('carater e paciente_onco só valem para a fonte bpi');
-  }
+  const f = FONTE_FATO[fonte];
+  if (base && !BASES.includes(base)) throw new Error('base deve ser competencia ou movimento');
+  if (!f) throw new Error(`fonte inválida: ${fonte}`);
+  if (fonte !== 'bpi' && (carater || pacienteOnco)) throw new Error('carater e paciente_onco só valem para a fonte bpi');
   if (uti && !['sih', 'aih', 'diarias'].includes(fonte)) throw new Error('uti só vale para as fontes sih, aih e diarias');
   if (especialidade && fonte !== 'aih' && fonte !== 'diarias') throw new Error('especialidade só vale para as fontes aih e diarias');
-  const { coluna, operador, valor } = clausulaFiltro(fonte, tipoFiltro, valorFiltro);
-  const replacements = { cnes, ini: cmpIni, fim: cmpFim, valor };
-  let extra = '';
-  if (cbo) {
-    const c = clausulaCbo(fonte, cbo);
-    extra += ` AND ${c.coluna} LIKE :cbo`;
-    replacements.cbo = c.valor;
-  }
+  if (cbo && (fonte === 'aih' || fonte === 'diarias')) throw new Error(`cbo não se aplica à fonte ${fonte} (cabeçalho)`);
+  if (cid && fonte === 'bpa') throw new Error('cid não se aplica à fonte bpa (BPA consolidado não tem CID)');
+  validarValorFiltro(tipoFiltro, valorFiltro);
+  const replacements = {
+    cnes, ini: cmpIni, fim: cmpFim, valor: tipoFiltro === 'procedimento' ? valorFiltro : `${valorFiltro}%`,
+  };
+  const where = [
+    'cnes = :cnes', f.where, `${base || f.periodo} BETWEEN :ini AND :fim`,
+    `procedimento ${tipoFiltro === 'procedimento' ? '=' : 'LIKE'} :valor`,
+  ];
+  if (cbo) { validarCbo(cbo); where.push('cbo LIKE :cbo'); replacements.cbo = `${cbo}%`; }
   if (fonte === 'bpi') {
-    // BPA-I: CID, caráter e paciente. pacienteOnco = paciente com APAC 0304 (quimio/hormônio)
-    // no mesmo CNES, casado por nome + nascimento (o CNS do s_bpi vem vazio desde fev/2026).
-    // Com cid e pacienteOnco juntos, vale um OU outro.
-    // ponytail: casamento nome+nascimento; homônimo com mesma data entra. Trocar por CNS se a carga voltar a trazê-lo.
-    if (carater) { extra += ' AND b.BPI_CATEN = :carater'; replacements.carater = carater; }
+    if (carater) { where.push('carater = :carater'); replacements.carater = carater; }
     const conds = [];
-    if (cid) {
-      const c = clausulaCid(fonte, cid);
-      conds.push(c.sql);
-      Object.assign(replacements, c.replacements);
-    }
-    let join = '';
-    if (pacienteOnco) {
-      join = ` LEFT JOIN (SELECT DISTINCT APA_NMPCN COLLATE utf8mb4_general_ci nm, APA_DTNASC COLLATE utf8mb4_general_ci dn
-                 FROM s_apa WHERE APA_UID = :cnes AND APA_PRIPAL LIKE '0304%') po
-               ON po.nm = b.BPI_NMPAC AND po.dn = b.BPI_DTNASC`;
-      conds.push('po.nm IS NOT NULL');
-    }
-    if (conds.length) extra += ` AND (${conds.join(' OR ')})`;
-    const sql = `SELECT COALESCE(SUM(b.BPI_QT_P),0) AS total FROM s_bpi b${join}
-                 WHERE b.BPI_UID = :cnes AND b.BPI_CMP BETWEEN :ini AND :fim AND b.${coluna} ${operador} :valor${extra}`;
-    const [row] = await producaoDb.query(sql, { replacements, type: QueryTypes.SELECT });
-    return Number(row.total) || 0;
-  }
-  if (cid) {
-    const c = clausulaCid(fonte, cid);
-    extra += ` AND ${c.sql}`;
-    Object.assign(replacements, c.replacements);
-  }
-  if (fonte === 'aih' || fonte === 'diarias') {
-    // Cabeçalho da AIH: aih = 1 por AIH pelo procedimento principal, sem ler o corpo (s_aih_pa);
-    // diarias = pacientes-dia (DIARIAS de enfermaria; DIARIAS_UTI com uti). O corpo repete a linha
-    // de diária de UTI (serviço hospitalar + profissional), por isso o cabeçalho.
-    if (cbo) throw new Error(`cbo não se aplica à fonte ${fonte} (cabeçalho)`);
-    if (especialidade) { extra += ' AND ESPECIALIDADE = :esp'; replacements.esp = especialidade; }
-    let medida = 'COUNT(*)';
-    if (fonte === 'diarias') medida = uti ? 'COALESCE(SUM(DIARIAS_UTI),0)' : 'COALESCE(SUM(DIARIAS),0)';
-    else if (uti) extra += ' AND DIARIAS_UTI > 0';
-    const sql = `SELECT ${medida} AS total FROM s_aih
-                 WHERE CNES = :cnes AND COMPETENCIA BETWEEN :ini AND :fim AND ${coluna} ${operador} :valor${extra}`;
-    const [row] = await producaoDb.query(sql, { replacements, type: QueryTypes.SELECT });
-    return Number(row.total) || 0;
-  }
-  if (fonte === 'apac') {
-    // Pacientes = APACs distintas por competência (soma mês a mês numa faixa de competências).
-    const sql = `SELECT COUNT(DISTINCT prd_cmp, PRD_APANUM) AS total FROM s_prd
-                 WHERE prd_uid = :cnes AND prd_cmp BETWEEN :ini AND :fim AND PRD_ORG = 'APA' AND ${coluna} ${operador} :valor${extra}`;
-    const [row] = await producaoDb.query(sql, { replacements, type: QueryTypes.SELECT });
-    return Number(row.total) || 0;
-  }
-  if (fonte === 'sia' || fonte === 'bpa') {
-    if (fonte === 'bpa') extra += " AND PRD_ORG = 'BPA'"; // só BPA consolidado (sem CID nem caráter)
-    const sql = `SELECT COALESCE(SUM(prd_qt_p),0) AS total FROM s_prd
-                 WHERE prd_uid = :cnes AND prd_cmp BETWEEN :ini AND :fim AND ${coluna} ${operador} :valor${extra}`;
-    const [row] = await producaoDb.query(sql, { replacements, type: QueryTypes.SELECT });
-    return Number(row.total) || 0;
-  }
-  if (uti) extra += ' AND a.DIARIAS_UTI > 0'; // AIH com diárias de UTI (join no cabeçalho)
-  const join = (cid || uti) ? ' JOIN s_aih a ON a.AIH = p.AIH AND a.CNES = p.CNES AND a.COMPETENCIA = p.COMPETENCIA' : '';
-  const sql = `SELECT COALESCE(SUM(p.QUANTIDADE),0) AS total FROM s_aih_pa p${join}
-               WHERE p.CNES = :cnes AND p.COMPETENCIA BETWEEN :ini AND :fim AND p.${coluna} ${operador} :valor${extra}`;
-  const [row] = await producaoDb.query(sql, { replacements, type: QueryTypes.SELECT });
+    if (cid) conds.push(cidFato(cid, replacements));
+    if (pacienteOnco) conds.push('paciente_onco = 1');
+    if (conds.length) where.push(`(${conds.join(' OR ')})`);
+  } else if (cid) where.push(cidFato(cid, replacements));
+  if (uti && fonte !== 'diarias') where.push('uti = 1');
+  if (especialidade) { where.push('especialidade = :esp'); replacements.esp = especialidade; }
+  let medida = 'qt_apresentada';
+  if (fonte === 'apac') medida = DIST[tipoFiltro];
+  else if (fonte === 'diarias') medida = uti ? 'diarias_uti' : 'diarias';
+  const [row] = await db.sequelize.query(
+    `SELECT COALESCE(SUM(${medida}),0) AS total FROM tb_producao_fato WHERE ${where.join(' AND ')}`,
+    { replacements, type: QueryTypes.SELECT },
+  );
   return Number(row.total) || 0;
 }
 
@@ -164,14 +150,14 @@ async function somaProducaoFiltro(
  * só na composição (agrupada por `rotulo`; sem rótulo = fonte + código).
  * @returns {Promise<{ total:number, composicao:Array<{rotulo:string, registrado:number, informativo:boolean}> }>}
  */
-async function produzidoDosFiltros(cnes, cmpIni, cmpFim, filtros) {
+async function produzidoDosFiltros(cnes, cmpIni, cmpFim, filtros, base = null) {
   let total = 0;
   let denominador = 0;
   const temDenominador = filtros.some((f) => f.denominador && !f.informativo);
   const grupos = new Map();
   for (const f of filtros) {
     let q = await somaProducaoFiltro(cnes, cmpIni, cmpFim, f.fonte, f.tipo_filtro, f.valor_filtro, f.cbo, f.cid, {
-      carater: f.carater, pacienteOnco: Boolean(f.paciente_onco), uti: Boolean(f.uti), especialidade: f.especialidade || null,
+      carater: f.carater, pacienteOnco: Boolean(f.paciente_onco), uti: Boolean(f.uti), especialidade: f.especialidade || null, base,
     });
     // Denominador aparece na composição como informativo (não é parcela do total).
     const informativo = Boolean(f.informativo) || Boolean(f.denominador);
@@ -272,7 +258,7 @@ const comparavel = () => ({
  * @param {{ unidadeId:string, competencia:string }} params  competencia = 'AAAAMM'
  * @param {string|null} ossIdFiltro
  */
-async function comparar({ unidadeId, competencia }, ossIdFiltro = null) {
+async function comparar({ unidadeId, competencia, base = null }, ossIdFiltro = null) {
   if (!/^\d{6}$/.test(competencia)) {
     throw new ApiError(httpStatus.BAD_REQUEST, 'competencia deve ser AAAAMM');
   }
@@ -281,10 +267,6 @@ async function comparar({ unidadeId, competencia }, ossIdFiltro = null) {
   const unidade = await db.unidade.findByPk(unidadeId);
   if (!unidade) throw new ApiError(httpStatus.NOT_FOUND, 'Unidade não encontrada');
   if (!unidade.cnes) throw new ApiError(httpStatus.BAD_REQUEST, 'Unidade sem CNES cadastrado');
-
-  if (!(await pingProducao())) {
-    throw new ApiError(httpStatus.SERVICE_UNAVAILABLE, 'Banco de produção indisponível');
-  }
 
   const indicadores = await db.indicador.findAll({
     where: { unidade_id: unidadeId, ativo: 1, ...comparavel() },
@@ -315,7 +297,7 @@ async function comparar({ unidadeId, competencia }, ossIdFiltro = null) {
     const filtros = filtrosPorIndicador[id] || [];
     temMapa[id] = filtros.length > 0;
     if (!filtros.length) continue;
-    let r = await produzidoDosFiltros(unidade.cnes, competencia, competencia, filtros);
+    let r = await produzidoDosFiltros(unidade.cnes, competencia, competencia, filtros, base);
     if (leitos[id]) r = aplicarLeitos(r, leitos[id], competencia, competencia);
     produzidoPorIndicador[id] = r.total;
     composicaoPorIndicador[id] = r.composicao;
@@ -340,7 +322,7 @@ async function comparar({ unidadeId, competencia }, ossIdFiltro = null) {
  */
 async function compararPeriodo(params, ossIdFiltro = null) {
   const {
-    mes, periodo, escopo, contratoId, unidadeId,
+    mes, periodo, escopo, contratoId, unidadeId, base = null,
   } = params;
   const janela = janelaDoPeriodo(mes, periodo);
   const cmpIni = cmpDeYmd(janela.inicio);
@@ -348,10 +330,6 @@ async function compararPeriodo(params, ossIdFiltro = null) {
 
   if (escopo === 'contrato') await assertContratoNoEscopoOSS(contratoId, ossIdFiltro);
   if (escopo === 'unidade') await assertUnidadeNoEscopoOSS(unidadeId, ossIdFiltro);
-
-  if (!(await pingProducao())) {
-    throw new ApiError(httpStatus.SERVICE_UNAVAILABLE, 'Banco de produção indisponível');
-  }
 
   const { unidadeWhere, contratoWhere } = escopoWhere({ escopo, contratoId, unidadeId }, ossIdFiltro);
   const indicadores = await db.indicador.findAll({
@@ -410,7 +388,7 @@ async function compararPeriodo(params, ossIdFiltro = null) {
     const filtros = filtrosPorIndicador[id] || [];
     const cnes = ind.unidade && ind.unidade.cnes;
     if (!filtros.length || !cnes) continue;
-    let r = await produzidoDosFiltros(cnes, cmpIni, cmpFim, filtros);
+    let r = await produzidoDosFiltros(cnes, cmpIni, cmpFim, filtros, base);
     if (leitos[id]) r = aplicarLeitos(r, leitos[id], cmpIni, cmpFim);
     produzidoPorIndicador[id] = r.total;
     composicaoPorIndicador[id] = r.composicao;

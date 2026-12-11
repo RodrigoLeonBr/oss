@@ -18,6 +18,10 @@ GRANT SELECT ON oss.tb_acompanhamento_mensal   TO 'claude_ro'@'%', 'claude_sql'@
 GRANT SELECT ON oss.tb_aditivos                TO 'claude_ro'@'%', 'claude_sql'@'%';
 GRANT SELECT ON oss.tb_blocos_producao         TO 'claude_ro'@'%', 'claude_sql'@'%';
 GRANT SELECT ON oss.tb_comissoes               TO 'claude_ro'@'%', 'claude_sql'@'%';
+GRANT SELECT ON oss.tb_conciliacao_conta      TO 'claude_ro'@'%', 'claude_sql'@'%';
+GRANT SELECT ON oss.tb_movimentacao_conta     TO 'claude_ro'@'%', 'claude_sql'@'%';
+GRANT SELECT ON oss.tb_saldo_conta            TO 'claude_ro'@'%', 'claude_sql'@'%';
+-- tb_despesa_lancamento fica de fora de propósito: traz fornecedor pessoa física (LGPD)
 GRANT SELECT ON oss.tb_consolidacao_itens      TO 'claude_ro'@'%', 'claude_sql'@'%';
 GRANT SELECT ON oss.tb_consolidacoes           TO 'claude_ro'@'%', 'claude_sql'@'%';
 GRANT SELECT ON oss.tb_contratos               TO 'claude_ro'@'%', 'claude_sql'@'%';
@@ -31,9 +35,9 @@ GRANT SELECT ON oss.tb_historico_indicadores   TO 'claude_ro'@'%', 'claude_sql'@
 GRANT SELECT ON oss.tb_historico_rubricas      TO 'claude_ro'@'%', 'claude_sql'@'%';
 GRANT SELECT ON oss.tb_indicadores             TO 'claude_ro'@'%', 'claude_sql'@'%';
 GRANT SELECT ON oss.tb_mapa_producao           TO 'claude_ro'@'%', 'claude_sql'@'%';
+GRANT SELECT ON oss.tb_leito                    TO 'claude_ro'@'%', 'claude_sql'@'%';
 GRANT SELECT ON oss.tb_metas                   TO 'claude_ro'@'%', 'claude_sql'@'%';
 GRANT SELECT ON oss.tb_notas_explicativas      TO 'claude_ro'@'%', 'claude_sql'@'%';
-GRANT SELECT ON oss.tb_leito                    TO 'claude_ro'@'%', 'claude_sql'@'%';
 GRANT SELECT ON oss.tb_oss                     TO 'claude_ro'@'%', 'claude_sql'@'%';
 GRANT SELECT ON oss.tb_repasse_mensal          TO 'claude_ro'@'%', 'claude_sql'@'%';
 GRANT SELECT ON oss.tb_rubricas                TO 'claude_ro'@'%', 'claude_sql'@'%';
@@ -53,5 +57,13 @@ GRANT SELECT ON oss.tb_unacon_pacientes           TO 'claude_ro'@'%';
 GRANT SELECT ON oss.tb_unacon_procedimentos       TO 'claude_ro'@'%';
 GRANT SELECT ON oss.tb_unacon_conciliacao         TO 'claude_ro'@'%';
 GRANT SELECT ON oss.tb_unacon_uploads             TO 'claude_ro'@'%', 'claude_sql'@'%';
+
+-- Banco local da produção SUS (agregado, sem dado de paciente): ponte e MCP leem daqui.
+GRANT SELECT ON oss.tb_producao_fato          TO 'claude_ro'@'%', 'claude_sql'@'%';
+GRANT SELECT ON oss.tb_producao_carga         TO 'claude_ro'@'%', 'claude_sql'@'%';
+GRANT SELECT ON oss.tb_sigtap_procedimento    TO 'claude_ro'@'%', 'claude_sql'@'%';
+GRANT SELECT ON oss.tb_sigtap_forma            TO 'claude_ro'@'%', 'claude_sql'@'%';
+GRANT SELECT ON oss.tb_cbo                     TO 'claude_ro'@'%', 'claude_sql'@'%';
+GRANT SELECT ON oss.vw_producao_conselho       TO 'claude_ro'@'%', 'claude_sql'@'%';
 
 FLUSH PRIVILEGES;

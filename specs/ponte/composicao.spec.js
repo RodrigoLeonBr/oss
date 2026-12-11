@@ -1,6 +1,6 @@
 const { expect } = require('chai');
 const sinon = require('sinon');
-const { producaoDb } = require('../../src/config/producaoDb');
+const db = require('../../src/models');
 const {
   produzidoDosFiltros, leitosDia, aplicarLeitos, aplicarInformadoConjunto,
 } = require('../../src/service/PonteProducaoService');
@@ -9,7 +9,7 @@ describe('produzidoDosFiltros', () => {
   afterEach(() => sinon.restore());
 
   it('soma só não-informativos no total e agrupa a composição por rótulo', async () => {
-    const q = sinon.stub(producaoDb, 'query');
+    const q = sinon.stub(db.sequelize, 'query');
     q.onCall(0).resolves([{ total: 25 }]);
     q.onCall(1).resolves([{ total: 30 }]);
     q.onCall(2).resolves([{ total: 21 }]);
@@ -27,20 +27,19 @@ describe('produzidoDosFiltros', () => {
       { rotulo: 'Outras CID', registrado: 51, informativo: true },
       { rotulo: 'SIA 04', registrado: 9, informativo: true },
     ]);
-    // SIH com CID faz join em s_aih e filtra o diagnóstico principal
-    expect(q.getCall(1).args[0]).to.match(/JOIN s_aih a/).and.match(/LEFT\(a\.DIAG_PRINCIPAL,3\) BETWEEN/);
-    expect(q.getCall(3).args[0]).to.match(/LEFT\(PRD_CIDPRI,3\)/);
+    // SIH lê o corpo da AIH no fato pelo movimento; CID principal pela categoria (cid3)
+    expect(q.getCall(1).args[0]).to.match(/origem = 'aih_pa'/).and.match(/movimento BETWEEN/).and.match(/cid3 BETWEEN/);
+    expect(q.getCall(3).args[0]).to.match(/competencia BETWEEN/).and.match(/cid3 BETWEEN/);
   });
 
   it('bpi: caráter eletivo e (CID onco OU paciente com APAC 0304)', async () => {
-    const q = sinon.stub(producaoDb, 'query').resolves([{ total: 133 }]);
+    const q = sinon.stub(db.sequelize, 'query').resolves([{ total: 133 }]);
     const r = await produzidoDosFiltros('2058790', '202605', '202605', [{
       fonte: 'bpi', tipo_filtro: 'subgrupo', valor_filtro: '0205', cid: 'C00-C97,D00-D09', carater: '01', paciente_onco: 1, informativo: 0,
     }]);
     expect(r.total).to.equal(133);
     const [sql, { replacements }] = q.getCall(0).args;
-    expect(sql).to.match(/FROM s_bpi b LEFT JOIN/).and.match(/APA_PRIPAL LIKE '0304%'/)
-      .and.match(/b\.BPI_CATEN = :carater/).and.match(/OR po\.nm IS NOT NULL\)/);
+    expect(sql).to.match(/origem = 'bpa_i'/).and.match(/carater = :carater/).and.match(/OR paciente_onco = 1\)/);
     expect(replacements).to.include({ carater: '01', valor: '0205%', cidIni1: 'D00' });
   });
 
@@ -53,7 +52,7 @@ describe('produzidoDosFiltros', () => {
   });
 
   it('aih conta cabeçalho e deduz subtrai do total (composição negativa)', async () => {
-    const q = sinon.stub(producaoDb, 'query');
+    const q = sinon.stub(db.sequelize, 'query');
     q.onCall(0).resolves([{ total: 41 }]);
     q.onCall(1).resolves([{ total: 6 }]);
     const r = await produzidoDosFiltros('2058790', '202608', '202608', [
@@ -65,43 +64,59 @@ describe('produzidoDosFiltros', () => {
       { rotulo: '0409', registrado: 41, informativo: false },
       { rotulo: '(−) postectomia', registrado: -6, informativo: false },
     ]);
-    expect(q.getCall(0).args[0]).to.match(/COUNT\(\*\) AS total FROM s_aih/).and.match(/PROC_PRINCIPAL LIKE :valor/);
+    expect(q.getCall(0).args[0]).to.match(/origem = 'aih'/).and.match(/movimento BETWEEN/).and.match(/procedimento LIKE :valor/);
   });
 
-  it('bpa lê s_prd só do BPA consolidado', async () => {
-    const q = sinon.stub(producaoDb, 'query').resolves([{ total: 250 }]);
+  it('bpa = BPA consolidado + mamografia (SMM)', async () => {
+    const q = sinon.stub(db.sequelize, 'query').resolves([{ total: 250 }]);
     const r = await produzidoDosFiltros('2058790', '202601', '202601', [
       { fonte: 'bpa', tipo_filtro: 'subgrupo', valor_filtro: '0205', informativo: 1 },
     ]);
     expect(r.composicao[0]).to.deep.equal({ rotulo: 'BPA 0205', registrado: 250, informativo: true });
-    expect(q.getCall(0).args[0]).to.match(/FROM s_prd/).and.match(/PRD_ORG = 'BPA'/);
+    expect(q.getCall(0).args[0]).to.match(/origem = 'bpa_c' OR \(origem = 'bpa_i' AND org = 'SMM'\)/);
   });
 
   it('apac conta APACs distintas por competência', async () => {
-    const q = sinon.stub(producaoDb, 'query').resolves([{ total: 94 }]);
+    const q = sinon.stub(db.sequelize, 'query').resolves([{ total: 94 }]);
     const r = await produzidoDosFiltros('2058790', '202608', '202608', [
       { fonte: 'apac', tipo_filtro: 'forma', valor_filtro: '030501', informativo: 0 },
     ]);
     expect(r.total).to.equal(94);
-    expect(q.getCall(0).args[0]).to.match(/COUNT\(DISTINCT prd_cmp, PRD_APANUM\)/).and.match(/PRD_ORG = 'APA'/);
+    expect(q.getCall(0).args[0]).to.match(/SUM\(dist_forma\)/).and.match(/origem = 'apac'/);
   });
 
   it('uti restringe o corpo da AIH às AIHs com diárias de UTI', async () => {
-    const q = sinon.stub(producaoDb, 'query').resolves([{ total: 19 }]);
+    const q = sinon.stub(db.sequelize, 'query').resolves([{ total: 19 }]);
     await produzidoDosFiltros('2058790', '202608', '202608', [
       { fonte: 'sih', tipo_filtro: 'procedimento', valor_filtro: '0205010032', cbo: '000000', uti: 1, informativo: 0 },
     ]);
-    expect(q.getCall(0).args[0]).to.match(/JOIN s_aih a/).and.match(/a\.DIARIAS_UTI > 0/);
+    expect(q.getCall(0).args[0]).to.match(/origem = 'aih_pa'/).and.match(/uti = 1/);
   });
 
   it('diarias soma pacientes-dia do cabeçalho por especialidade (UTI = DIARIAS_UTI)', async () => {
-    const q = sinon.stub(producaoDb, 'query').resolves([{ total: 450 }]);
+    const q = sinon.stub(db.sequelize, 'query').resolves([{ total: 450 }]);
     await produzidoDosFiltros('2058790', '202608', '202608', [
       { fonte: 'diarias', tipo_filtro: 'grupo', valor_filtro: '03', especialidade: '07', uti: 1, informativo: 0 },
     ]);
     const [sql, { replacements }] = q.getCall(0).args;
-    expect(sql).to.match(/SUM\(DIARIAS_UTI\)/).and.match(/ESPECIALIDADE = :esp/);
+    expect(sql).to.match(/SUM\(diarias_uti\)/).and.match(/especialidade = :esp/).and.not.match(/uti = 1/);
     expect(replacements).to.include({ esp: '07' });
+  });
+
+  it('base do período: padrão por fonte (SIA competência, SIH movimento) e override para qualquer fonte', async () => {
+    const q = sinon.stub(db.sequelize, 'query').resolves([{ total: 1 }]);
+    const sql = async (fonte, base) => {
+      q.resetHistory();
+      await produzidoDosFiltros('2058790', '202608', '202608', [{ fonte, tipo_filtro: 'grupo', valor_filtro: '04' }], base);
+      return q.getCall(0).args[0];
+    };
+    expect(await sql('sia')).to.match(/ competencia BETWEEN/);
+    expect(await sql('sih')).to.match(/ movimento BETWEEN/);
+    expect(await sql('sih', 'competencia')).to.match(/ competencia BETWEEN/);
+    expect(await sql('sia', 'movimento')).to.match(/ movimento BETWEEN/);
+    let erro;
+    try { await sql('sia', 'outra'); } catch (e) { erro = e; }
+    expect(erro).to.be.an('error');
   });
 
   it('taxa de ocupação: pacientes-dia ÷ leitos-dia (vigência por mês)', () => {
@@ -117,7 +132,7 @@ describe('produzidoDosFiltros', () => {
   });
 
   it('denominador: apurado = numerador ÷ denominador × 100, denominador informativo na composição', async () => {
-    const q = sinon.stub(producaoDb, 'query');
+    const q = sinon.stub(db.sequelize, 'query');
     q.onCall(0).resolves([{ total: 90 }]);
     q.onCall(1).resolves([{ total: 80 }]);
     q.onCall(2).resolves([{ total: 40 }]);

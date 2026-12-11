@@ -23,6 +23,7 @@ const MetasList          = lazy(() => import('./pages/Metas/MetasList'))
 const UsuariosList       = lazy(() => import('./pages/Admin/UsuariosList'))
 const PermissoesMatrix   = lazy(() => import('./pages/Admin/PermissoesMatrix'))
 const BackupPage         = lazy(() => import('./pages/Admin/BackupPage'))
+const ImportarProducaoPage = lazy(() => import('./pages/Admin/ImportarProducaoPage'))
 const PonteProducaoPage  = lazy(() => import('./pages/Producao/PonteProducaoPage'))
 const MapaProducaoPage   = lazy(() => import('./pages/Producao/MapaProducaoPage'))
 const RecebimentoPage    = lazy(() => import('./pages/Recebimento/RecebimentoPage'))
@@ -37,12 +38,18 @@ const Spinner = () => (
 
 function AppLayout({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  // Desktop: menu pode ser ocultado pelo botão sanduíche; preferência fica no navegador
+  const [ocultoDesktop, setOcultoDesktop] = useState(() => localStorage.getItem('menuOculto') === '1')
+  const toggleMenu = () => {
+    if (window.innerWidth < 768) { setSidebarOpen(v => !v); return }
+    setOcultoDesktop(v => { localStorage.setItem('menuOculto', v ? '0' : '1'); return !v })
+  }
   return (
-    <div className="flex h-screen overflow-hidden">
-      <SidebarMenu isOpen={sidebarOpen} onToggle={() => setSidebarOpen(v => !v)} />
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <Header onMenuToggle={() => setSidebarOpen(v => !v)} />
-        <main className="flex-1 overflow-y-auto bg-canvas p-6">{children}</main>
+    <div className="flex h-screen overflow-hidden print:block print:h-auto print:overflow-visible">
+      <SidebarMenu isOpen={sidebarOpen} onToggle={() => setSidebarOpen(v => !v)} ocultoDesktop={ocultoDesktop} />
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden print:block print:overflow-visible">
+        <Header onMenuToggle={toggleMenu} />
+        <main className="flex-1 overflow-y-auto bg-canvas p-6 print:overflow-visible print:bg-white print:p-0">{children}</main>
       </div>
     </div>
   )
@@ -90,6 +97,7 @@ export default function App() {
         <Route path="/admin/usuarios"          element={<Guarded modulo="usuarios"><UsuariosList /></Guarded>} />
         <Route path="/admin/permissoes"        element={<Guarded modulo="permissoes"><PermissoesMatrix /></Guarded>} />
         <Route path="/admin/backup"            element={<Guarded modulo="backup"><BackupPage /></Guarded>} />
+        <Route path="/admin/importar-producao" element={<Guarded modulo="producao_importacao"><ImportarProducaoPage /></Guarded>} />
 
         <Route path="*" element={<Navigate to={defaultRoute()} replace />} />
       </Routes>
