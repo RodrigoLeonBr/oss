@@ -43,7 +43,7 @@ const vigenteNaJanela = (janela) => {
 };
 
 /** Indicadores ativos no escopo (vigentes na janela, se dada), com unidade+contrato (e metas se pedido). */
-async function fetchIndicadoresNoEscopo(params, ossIdFiltro, { comMetas = false, janela = null } = {}) {
+async function fetchIndicadoresNoEscopo(params, ossIdFiltro, { comMetas = false, janela = null, comInformativos = false } = {}) {
   const { unidadeWhere, contratoWhere } = buildEscopoWhere(params, ossIdFiltro);
   const include = [{
     model: db.unidade,
@@ -61,8 +61,11 @@ async function fetchIndicadoresNoEscopo(params, ossIdFiltro, { comMetas = false,
     include.push({ model: db.meta, as: 'metas', required: false });
     include.push({ model: db.bloco_producao, as: 'bloco', required: false });
   }
-  // Informativos (obrigatorio=0) ficam fora do Dashboard e Relatório CMS
-  return db.indicador.findAll({ where: { ativo: 1, obrigatorio: 1, ...(janela ? vigenteNaJanela(janela) : {}) }, include });
+  // Informativos (obrigatorio=0) ficam fora do Dashboard; o Relatório CAF os lista sem pontuar.
+  return db.indicador.findAll({
+    where: { ativo: 1, ...(comInformativos ? {} : { obrigatorio: 1 }), ...(janela ? vigenteNaJanela(janela) : {}) },
+    include,
+  });
 }
 
 /** Meta folha vigente (maior versão, não agregada) do indicador. */
@@ -102,7 +105,10 @@ function linhaIndicador(indicador, todos, janela) {
     0,
   ).toFixed(4));
   // Meta só dos meses em que o indicador vigora (troca de conjunto no meio da janela, ex.: aditivo)
-  const meses = mesesVigentes(janela, indicador);
+  let meses = mesesVigentes(janela, indicador);
+  // Menor-é-melhor: mês sem lançamento somaria 0, o melhor valor possível, e inflaria o cumprimento.
+  // Base passa a ser só os meses lançados (média dos informados × meta).
+  if (meta?.meta_tipo === 'menor_igual') meses = Math.min(meses, acomps.filter((a) => a.valor_realizado != null).length);
   const metaPeriodo = metaDoPeriodo(indicador, meta, meses < janela.meses ? { ...janela, meses, anual: false } : janela);
   const comValor = acomps.some((a) => a.valor_realizado != null);
   const percentual = comValor && metaPeriodo && metaPeriodo > 0
@@ -115,6 +121,7 @@ function linhaIndicador(indicador, todos, janela) {
     nome: indicador.nome,
     tipo: indicador.tipo,
     grupo: indicador.grupo,
+    informativo: !indicador.obrigatorio,
     unidadeMedida: indicador.unidade_medida ?? null,
     metaBase: meta
       ? parseFloat(indicador.tipo === 'qualitativo' ? (meta.meta_valor_qualit ?? 0) : (meta.meta_mensal ?? 0))
@@ -170,7 +177,7 @@ function pontuarUnidade(quantitativos, qualitativos, regraBruta, pesoBloco) {
   for (const l of quantitativos) {
     const f = faixasEfetivas(l.meta);
     l.limiar = producao ? { tipo: 'maior_igual', valor: limiarProd } : { tipo: f.tipo, valor: f.cumprido };
-    l.consideradoPerc = r2(consideradoQuant(l.percentual, l.meta));
+    l.consideradoPerc = l.informativo ? null : r2(consideradoQuant(l.percentual, l.meta));
   }
 
   const blocosMap = new Map();
@@ -184,7 +191,8 @@ function pontuarUnidade(quantitativos, qualitativos, regraBruta, pesoBloco) {
     blocosMap.get(k).linhas.push(l);
   }
   const blocos = [...blocosMap.values()].map((b) => {
-    const comDado = b.linhas.filter((l) => l.percentual != null && l.metaPeriodo > 0);
+    // Informativo aparece no bloco, mas não entra no alcance/pontos
+    const comDado = b.linhas.filter((l) => !l.informativo && l.percentual != null && l.metaPeriodo > 0);
     const real = comDado.reduce((s, l) => s + l.realizadoAcum, 0);
     const base = comDado.reduce((s, l) => s + l.metaPeriodo, 0);
     const alcance = comDado.length ? (real / base) * 100 : null;
@@ -253,7 +261,7 @@ const gerar = async (params, ossIdFiltro = null) => {
   if (escopo === 'unidade') await assertUnidadeNoEscopoOSS(unidadeId, ossIdFiltro);
 
   const indicadores = await fetchIndicadoresNoEscopo(
-    { escopo, contratoId, unidadeId }, ossIdFiltro, { comMetas: true, janela },
+    { escopo, contratoId, unidadeId }, ossIdFiltro, { comMetas: true, janela, comInformativos: true },
   );
 
   const indicadorIds = indicadores.map((i) => i.indicador_id);
@@ -316,9 +324,11 @@ const gerar = async (params, ossIdFiltro = null) => {
     const linha = linhaIndicador(ind, acompsPorIndicador[ind.indicador_id] || [], janela);
     (ind.tipo === 'qualitativo' ? uEntry.qualitativos : uEntry.quantitativos).push(linha);
 
-    resumo.total += 1;
-    if (linha.status in resumo) resumo[linha.status] += 1;
-    else resumo.aguardando += 1;
+    if (!linha.informativo) { // informativo fica fora da conformidade
+      resumo.total += 1;
+      if (linha.status in resumo) resumo[linha.status] += 1;
+      else resumo.aguardando += 1;
+    }
   }
 
   const contratos = [...contratosMap.values()]
@@ -490,4 +500,5 @@ const ultimoMesComDados = async () => {
 
 module.exports = {
   gerar, serieMensal, detalheMensal, ultimoMesComDados, metaDoPeriodo, buildEscopoWhere, mesesVigentes, pontuarUnidade,
+  linhaIndicador,
 };

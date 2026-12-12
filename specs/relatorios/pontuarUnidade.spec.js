@@ -14,6 +14,8 @@ describe('pontuarUnidade (fixa_variavel proporcional — PA Zanaga)', () => {
     { codigo: 'CR', indicadorId: 'CR', blocoId: 'B1', blocoNome: 'Classificação', percentual: 97.6, realizadoAcum: 6589, metaPeriodo: 6750, meta: tol80 },
     { codigo: 'RX', indicadorId: 'RX', blocoId: 'B2', blocoNome: 'SADT', percentual: 50, realizadoAcum: 500, metaPeriodo: 1000, meta: tol80 },
     { codigo: 'LAB', indicadorId: 'LAB', blocoId: 'B2', blocoNome: 'SADT', percentual: 70, realizadoAcum: 2100, metaPeriodo: 3000, meta: tol80 },
+    // informativo (obrigatorio=0): listado no bloco, fora do alcance/pontos
+    { codigo: 'INF', indicadorId: 'INF', blocoId: 'B2', blocoNome: 'SADT', informativo: true, percentual: 10, realizadoAcum: 10, metaPeriodo: 100, meta: tol80 },
   ];
   const qual = [q('SAT', 95.5, 15), q('CCIH', null, 6), q('TRF', 85, 10, { meta_tipo: 'menor_igual' })];
   const r = pontuarUnidade(quant, qual, regra, (id) => ({ B1: 50, B2: 50 }[id]));
@@ -26,6 +28,8 @@ describe('pontuarUnidade (fixa_variavel proporcional — PA Zanaga)', () => {
   it('bloco SADT soma RX + Lab (2600/4000 = 65% → 65/80 = 81,25% considerado)', () => {
     const sadt = r.blocos.find((b) => b.blocoId === 'B2');
     expect(sadt.alcance).to.equal(65);
+    expect(sadt.indicadores).to.include('INF');
+    expect(quant[3].consideradoPerc).to.equal(null);
     expect(sadt.consideradoPerc).to.equal(81.25);
     expect(sadt.pontos).to.equal(40.63);
     expect(r.quant.pontos).to.equal(90.63);

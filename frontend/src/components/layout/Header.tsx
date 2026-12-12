@@ -36,14 +36,16 @@ export default function Header({ onMenuToggle }: HeaderProps) {
   }
 
   return (
-    <header className="flex h-16 items-center justify-between border-b border-border-subtle bg-surface px-4 md:px-6">
-      {/* Hamburger — mobile only */}
+    <header className="flex h-16 items-center print:hidden justify-between border-b border-border-subtle bg-surface px-4 md:px-6">
+      <div className="flex items-center gap-2">
+      {/* Sanduíche: mobile abre gaveta; desktop mostra/oculta o menu */}
       <button
         type="button"
         onClick={onMenuToggle}
-        aria-label="Abrir menu lateral"
+        aria-label="Mostrar ou ocultar menu lateral"
         aria-controls="sidebar-menu"
-        className="mr-2 rounded-lg p-2 text-text-muted hover:bg-hover focus-visible:outline focus-visible:outline-2 md:hidden"
+        title="Mostrar/ocultar menu"
+        className="rounded-lg p-2 text-text-muted hover:bg-hover focus-visible:outline focus-visible:outline-2"
       >
         <Menu size={20} />
       </button>
@@ -55,6 +57,7 @@ export default function Header({ onMenuToggle }: HeaderProps) {
         <p className="text-xs text-text-muted">
           Sistema de Acompanhamento de Contratos de Gestão
         </p>
+      </div>
       </div>
 
       <div className="flex items-center gap-3">

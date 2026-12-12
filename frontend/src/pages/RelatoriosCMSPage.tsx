@@ -19,6 +19,8 @@ interface Linha {
   nome: string
   tipo: 'quantitativo' | 'qualitativo'
   grupo: string
+  /** obrigatorio=0: acompanhamento, fora do bloco/pontuação e da conformidade */
+  informativo: boolean
   unidadeMedida: string | null
   metaBase: number | null
   metaPeriodo: number | null
@@ -126,9 +128,9 @@ export default function RelatoriosCMSPage() {
     const headers = ['Contrato', 'Unidade', 'Código', 'Indicador', 'Tipo', 'Meta período', 'Realizado', '%', 'Status', '% considerado', 'Peso', 'Pontos']
     const rows = todasLinhas.map(l => [
       l.contrato, l.unidade, l.codigo, l.nome, l.tipo,
-      l.metaPeriodo ?? '', l.percentual != null ? l.realizadoAcum : '',
+      l.metaPeriodo ?? '', mostraRealizado(l) ? realizadoLinha(l) : '',
       l.percentual != null ? `${l.percentual.toFixed(1)}%` : '',
-      STATUS_LABEL[l.status],
+      STATUS_LABEL[statusLinha(l)],
       l.consideradoPerc != null ? `${l.consideradoPerc.toFixed(1)}%` : '',
       l.peso ?? '', l.pontos ?? '',
     ].join('\t'))
@@ -243,7 +245,7 @@ function ResumoBlocos({ blocos }: { blocos: BlocoPontuacao[] }) {
     ['nao_cumprido', 'Não Cumpridos', 'nao-cumprido'], ['aguardando', 'Aguardando', 'na'],
   ]
   return (
-    <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+    <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
       <span className="font-medium text-slate-500">Blocos ({blocos.length}):</span>
       {itens.map(([st, label, tom]) => {
         const n = blocos.filter(b => b.status === st).length
@@ -270,6 +272,13 @@ function Resumo({ n, total, label, tom }: { n: number; total: number; label: str
   )
 }
 
+// Sem meta (acompanhamento): mostra o realizado (soma ou média, ver realizadoLinha), sem % e com status N/A em vez de Aguardando.
+const semMeta = (l: Linha) => l.metaPeriodo == null && l.mesesComLancamento > 0
+const mostraRealizado = (l: Linha) => l.percentual != null || semMeta(l)
+// Realizado exibido: sem meta e qualitativo = média dos meses lançados; senão a soma.
+const realizadoLinha = (l: Linha) => (semMeta(l) && l.tipo === 'qualitativo' ? l.realizadoAcum / l.mesesComLancamento : l.realizadoAcum)
+const statusLinha = (l: Linha) => (semMeta(l) ? 'nao_aplicavel' : l.status)
+
 const fmtLimiar = (l: Linha['limiar']) => (l ? `${l.tipo === 'menor_igual' ? '≤' : '≥'}${formatNumber(l.valor)}%` : '')
 
 const TH = 'px-2 py-2 font-medium text-slate-600 dark:text-slate-400'
@@ -278,16 +287,22 @@ const TD_NUM = 'px-2 py-1.5 text-right font-mono'
 
 function LinhaInd({ l, recuo = false }: { l: Linha; recuo?: boolean }) {
   return (
-    <tr>
-      <td className={`px-2 py-1.5 font-mono text-slate-500 ${recuo ? 'pl-5' : ''}`}>{l.codigo}</td>
-      <td className="px-2 py-1.5 text-slate-900 dark:text-slate-200">
-        {l.nome}
-        {l.mesesComLancamento === 0 && <span className="ml-1 text-[10px] text-na">(sem lançamento)</span>}
+    // linhas de indicador compactas (sobrepõe o py-1.5 das células)
+    <tr className="[&>td]:py-0.5">
+      <td className={`whitespace-nowrap py-1.5 pr-1 font-mono text-slate-500 ${recuo ? 'pl-5' : 'pl-2'}`}>{l.codigo}</td>
+      <td className="py-1.5 pl-1 pr-2 text-slate-900 dark:text-slate-200">
+        {/* nome longo é cortado; completo no title */}
+        <span className="inline-block max-w-[26rem] truncate align-bottom" title={l.nome}>{l.nome}</span>
+        {l.informativo && <span className="ml-1 text-[11px] text-slate-500">(informativo, não pontua)</span>}
+        {l.mesesComLancamento === 0 && <span className="ml-1 text-[11px] text-na">(sem lançamento)</span>}
       </td>
       <td className={`${TD_NUM} text-slate-600 dark:text-slate-400`}>{l.metaPeriodo != null ? formatNumber(l.metaPeriodo) : '—'}</td>
-      <td className={`${TD_NUM} text-slate-900 dark:text-slate-200`}>{l.percentual != null ? formatNumber(l.realizadoAcum) : '—'}</td>
+      {/* média (qualitativo sem meta) em outra cor, para não confundir com soma */}
+      {semMeta(l) && l.tipo === 'qualitativo'
+        ? <td className={`${TD_NUM} text-sky-700 dark:text-sky-400`} title="Média mensal dos meses lançados">{formatNumber(realizadoLinha(l))}</td>
+        : <td className={`${TD_NUM} text-slate-900 dark:text-slate-200`}>{mostraRealizado(l) ? formatNumber(realizadoLinha(l)) : '—'}</td>}
       <td className={`${TD_NUM} font-bold`}>{l.percentual != null ? formatPercent(l.percentual) : '—'}</td>
-      <td className="px-2 py-1.5"><StatusBadge status={l.status} /></td>
+      <td className="px-2 py-1.5"><StatusBadge status={statusLinha(l)} /></td>
       <td className={`${TD_NUM} text-slate-900 dark:text-slate-200`}>
         {l.consideradoPerc != null ? formatPercent(l.consideradoPerc) : '—'}
         {l.limiar && <span className="ml-1 text-[10px] text-slate-500">({fmtLimiar(l.limiar)})</span>}
@@ -308,9 +323,9 @@ function Tabela({ titulo, linhas, pontuacao, qualitativo }: {
   const qual = qualitativo ? pontuacao.qual : null
   const quant = qualitativo ? null : pontuacao.quant
   return (
-    <div className="mb-3 overflow-x-auto">
-      <p className="mb-1 text-xs font-medium text-slate-500">{titulo}</p>
-      <table className="w-full min-w-[860px] text-left text-xs">
+    <div className="mb-3 overflow-x-auto print:overflow-visible">
+      <p className="mb-1 text-sm font-medium text-slate-500">{titulo}</p>
+      <table className="w-full min-w-[860px] text-left text-sm">
         <thead>
           <tr className="border-b border-border-light dark:border-border-dark">
             <th className={TH}>Código</th>
@@ -332,19 +347,21 @@ function Tabela({ titulo, linhas, pontuacao, qualitativo }: {
               ? inds.map(l => <LinhaInd key={l.indicadorId} l={l} />)
               : (
                 <Fragment key={b.blocoId ?? b.nome}>
-                  <tr className="bg-slate-50 font-semibold dark:bg-slate-800/40">
+                  <tr className="bg-slate-50 text-[15px] font-semibold dark:bg-slate-800/40">
                     <td className="px-2 py-1.5 text-[10px] uppercase text-slate-500">Bloco</td>
                     <td className="px-2 py-1.5 text-slate-900 dark:text-slate-200">
                       {b.nome}{b.pendente && <span className="ml-1 text-[10px] font-normal text-na">(sem lançamento, conta 0)</span>}
                     </td>
                     <td className={`${TD_NUM} text-slate-600 dark:text-slate-400`}>
-                      {formatNumber(inds.filter(l => l.percentual != null).reduce((s, l) => s + (l.metaPeriodo ?? 0), 0))}
+                      {formatNumber(inds.filter(l => !l.informativo && l.percentual != null).reduce((s, l) => s + (l.metaPeriodo ?? 0), 0))}
                     </td>
                     <td className={TD_NUM}>
-                      {formatNumber(inds.filter(l => l.percentual != null).reduce((s, l) => s + l.realizadoAcum, 0))}
+                      {formatNumber(inds.filter(l => !l.informativo && l.percentual != null).reduce((s, l) => s + l.realizadoAcum, 0))}
                     </td>
                     <td className={TD_NUM}>{b.alcance != null ? formatPercent(b.alcance) : '—'}</td>
-                    <td />
+                    <td className="px-2 py-1.5 [&>span]:text-[15px] [&>span]:font-bold" title="Σ realizado ÷ Σ meta dos indicadores do bloco (sem peso entre eles)">
+                      <StatusBadge status={b.status} />
+                    </td>
                     <td className={TD_NUM}>{b.consideradoPerc != null ? formatPercent(b.consideradoPerc) : '—'}</td>
                     <td className={TD_NUM}>{formatNumber(b.peso)}</td>
                     <td className={TD_NUM}>{b.pontos != null ? formatNumber(b.pontos) : ''}</td>
