@@ -5,7 +5,7 @@ description: Investigate bugs systematically and perform root cause analysis. Us
 
 ## Workflow
 
-1. Reproduzir o bug localmente: `npm start`, acessar `localhost:5173`, login com credenciais dos seeds
+1. Reproduzir o bug localmente: `npm run dev`, acessar `localhost:4000`
 2. Verificar logs Winston no backend para stack traces
 3. Identificar a camada afetada: DB constraint → Model → Service → Controller → Frontend
 4. Para erros de migration: verificar ordem de FKs em `src/db/migrations/` e índices UNIQUE
@@ -45,10 +45,10 @@ Fix: Joi.string().allow('').default('')
 - Verificar dados dos seeds para testar cenários
 - Para bugs financeiros: comparar com valores do PRD (R$10M base, faixas de desconto)
 - Nunca alterar migration já executada; criar migration corretiva
-- Testar fix com todos os 5 perfis de usuário se bug é de RBAC
+- Testar fix com os 8 perfis de `PERFIS` se o bug é de RBAC
 
 ## Resource Strategy
 
 - Usar logs Winston existentes para diagnóstico (não adicionar logs temporários sem remover)
 - Consultar `docs/erd_v2.md` para entender dependências entre tabelas
-- Verificar tabelas de histórico (`tb_hist_*`) se bug envolve versionamento de dados
+- Verificar tabelas de histórico (`tb_historico_*`) se bug envolve versionamento de dados

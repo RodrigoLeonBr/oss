@@ -11,7 +11,7 @@ Passos sob demanda para publicar uma versão. Confirme com o usuário antes de q
 
 - `git status` limpo na branch de release.
 - `cd frontend && npx tsc --noEmit` → zero erros.
-- `npm test` (mocha) verde.
+- `npx mocha "specs/**/*.spec.js" --exit` verde (`npm test` fica em watch).
 - `node src/helper/avaliacaoCumprimento.js` → `OK`.
 
 ## 2. Build

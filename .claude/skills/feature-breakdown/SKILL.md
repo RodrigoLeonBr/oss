@@ -50,9 +50,3 @@ Task 3 requires Task 1
 - Identify and document dependencies
 - Flag technical risks or unknowns early
 - Consider parallel work opportunities
-
-## Resource Strategy
-- Add `scripts/` only when the task is fragile, repetitive, or benefits from deterministic execution.
-- Add `references/` only when details are too large or too variant-specific to keep in `SKILL.md`.
-- Add `assets/` only for files that will be consumed in the final output.
-- Keep extra docs out of the skill folder; prefer `SKILL.md` plus only the resources that materially help.

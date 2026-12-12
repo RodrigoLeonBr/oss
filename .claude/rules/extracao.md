@@ -6,6 +6,8 @@ paths:
 
 # Extração assistida por LLM
 
+> Planejado (fases 3 a 5): `src/extracao/` e `npm run extracoes:importar` ainda não existem. As regras abaixo valem quando forem criados.
+
 Princípio: a LLM extrai e resume o que a unidade declarou. Quem avalia é a CAF.
 
 1. Cada registro tem três partes que não se misturam: a declaração da unidade (literal), o resumo (gerado, marcado com `origem = extraida_llm`) e a avaliação da comissão (só humana, pela API com `auditar`).

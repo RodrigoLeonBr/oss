@@ -50,9 +50,3 @@ Use this skill to review code and integrations for security weaknesses and rank 
 - Check for sensitive data exposure
 - Scan dependencies for known vulnerabilities
 - Document findings with clear severity levels
-
-## Resource Strategy
-- Add `scripts/` only when the task is fragile, repetitive, or benefits from deterministic execution.
-- Add `references/` only when details are too large or too variant-specific to keep in `SKILL.md`.
-- Add `assets/` only for files that will be consumed in the final output.
-- Keep extra docs out of the skill folder; prefer `SKILL.md` plus only the resources that materially help.

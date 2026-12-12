@@ -23,7 +23,7 @@ Carrega sob demanda ao tocar no backend. Para RBAC/escopo/LGPD ver `security.md`
 
 ## Rotas montadas (`src/route/index.js`, base `/api`)
 
-`/auth` · `/oss` · `/unidades` · `/acompanhamento-mensal` · `/acompanhamentos` · `/indicadores` · `/contratos` · `/descontos` · `/metas` · `/usuarios` · `/permissoes` · `/relatorios` · `/mapa-producao` · `/ponte-producao` · `/producao-importacao` · `GET /health`.
+`/auth` · `/oss` · `/unidades` · `/acompanhamento-mensal` · `/acompanhamentos` · `/indicadores` · `/contratos` · `/descontos` · `/metas` · `/usuarios` · `/permissoes` · `/relatorios` · `/mapa-producao` · `/ponte-producao` · `/financeiro` · `/escalas` · `/backup` · `/producao-importacao` · `GET /health`.
 
 > Há **dois** módulos de acompanhamento montados (`/acompanhamento-mensal` e `/acompanhamentos`) — confirme qual antes de editar.
 

@@ -8,7 +8,7 @@ description: Review code quality, patterns, and best practices. Use when Reviewi
 1. Verificar conformidade com padrão de camadas: Route → Controller → Service → DAO → Model
 2. Checar que Controller não contém lógica de negócio (deve estar no Service)
 3. Confirmar validação Joi em todos os endpoints POST/PUT
-4. Verificar RBAC: `auth()` + `authorize([...perfis])` em toda rota
+4. Verificar RBAC: `auth()` + `checkPermission(modulo, action)` em toda rota
 5. Checar que migrations têm `down` funcional
 6. Validar que UUIDs são usados (não auto-increment IDs expostos)
 7. Verificar conformidade LGPD: auditoria em ações sensíveis, sem PII em logs do frontend
@@ -20,9 +20,9 @@ description: Review code quality, patterns, and best practices. Use when Reviewi
 // CORRETO: Camadas separadas, RBAC, validação
 router.post('/',
   auth(),
-  authorize(['admin', 'gestor_sms']),
+  checkPermission('entrada_mensal', 'insert'),
   AcompanhamentoValidator.criar,  // Joi validation
-  auditoria('criar_acompanhamento'),
+  auditar('tb_acompanhamento_mensal', 'INSERT'),
   ctrl.criarOuAtualizar
 );
 

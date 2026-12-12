@@ -25,7 +25,7 @@ Se faltar algum, pergunte antes de executar qualquer comando. Não deduza a unid
 | 2 | Converter | `py -3.13 convert_prestacao.py --ano <a> --mes <m>` em `prestacao-vault/` (PlanejaDocs em `localhost:9000`); anotar erros do `convert.log` | hook registra |
 | 3 | Catalogar e reclassificar | `npm run reclassificar -- --unidade=<u>` (simulação; `--aplicar` move) e `npm run catalogo:atualizar -- --unidade=<u> --ano=<a> --banco`; conferir `prestacao-vault/ESTADO.md` | F1 (a rotina simula, cataloga e sincroniza) |
 | 4 | Validar | Escalas: conferir competência, período, duplicidade e setor de cada `.escala.tsv` antes da carga. Extrações: conferir trecho e página | F2 (escalas), F3 a F5 |
-| 5 | Extrair | Skill `extrair-prestacao` por tipo, saída em `prestacao-vault/extracoes/` | F3 a F5 |
+| 5 | Extrair | Ainda não implementado (skill `extrair-prestacao` planejada); pular e registrar no relatório | F3 a F5 |
 | 6 | Carregar e recalcular | `node src/db/carregaEscalas.js <dir>`, carregadores financeiros, importador de extrações | hook registra |
 | 7 | Pós-incorporação | `npm run pos-incorporacao -- --unidade=<u> --competencia=<c> --gatilho=manual --comando="<o que foi feito>"`; o hook faz sozinho para os comandos de `src/incorporacao/gatilhos.js` | F0 |
 | 8 | Memória | Ver abaixo | F0 (registro), F6 (automática) |

@@ -7,53 +7,20 @@ description: Generate commit messages that follow conventional commits and repos
 
 1. Executar `git diff --staged` para ver alterações
 2. Identificar tipo: feat, fix, refactor, chore, docs, test, perf
-3. Determinar escopo usando módulos do projeto: `db`, `api`, `auth`, `acompanhamento`, `contrato`, `indicador`, `desconto`, `meta`, `frontend`, `cron`
-4. Escrever subject line imperativo em inglês (max 50 chars)
-5. Adicionar body em português se necessário (explicar "por quê")
+3. Escopo = módulo alterado (ex.: `producao`, `escalas`, `ponte`, `relatorios`, `backup`, `db`, `frontend`)
+4. Subject em português, curto, sem ponto final
+5. Body em português quando precisar explicar o porquê
 
 ## Examples
 
-**Feature de novo endpoint:**
 ```
-feat(api): add monthly consolidation endpoint
-
-Implementa consolidação trimestral/quadrimestral de indicadores
-conforme PRD v2 seção 6.4.
-
-Refs: docs/PRD_v2.md
-```
-
-**Migration de banco:**
-```
-chore(db): create tb_rubricas and tb_exec_financeira tables
-
-Adiciona tabelas do módulo financeiro (rubricas e execução
-financeira) conforme banco_v2.md.
-```
-
-**Fix de cálculo:**
-```
-fix(desconto): correct production threshold calculation
-
-Faixa de produção <70% deve aplicar 30% de desconto no bloco,
-não 30% do valor total do contrato.
-
-Fixes #42
-```
-
-**Atualização frontend:**
-```
-feat(frontend): add financial module page and types
-
-Adiciona página de gestão de rubricas e tipos TypeScript
-correspondentes ao módulo financeiro.
+feat(producao): banco local da produção SUS lido pela ponte e pelo MCP
+style(escalas): desfaz reformatação acidental do prettier
 ```
 
 ## Quality Bar
 
-- Imperativo: "add" não "added" ou "adds"
-- Subject max 50 chars, sem ponto final
-- Escopos válidos: `db`, `api`, `auth`, `acompanhamento`, `contrato`, `indicador`, `desconto`, `meta`, `frontend`, `cron`, `docs`, `config`
+- Seguir o estilo de `git log --oneline`
 - Body explica "por quê", não "o quê" (o diff mostra o quê)
 - Referenciar seções do PRD ou banco_v2 quando relevante
 - Um commit por mudança lógica

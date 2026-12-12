@@ -8,7 +8,7 @@ description: Refactor code safely with a step-by-step approach. Use when Improvi
 1. Identificar code smell ou padrão inconsistente no codebase OSS
 2. Verificar se existe cobertura de teste para o código alvo
 3. Fazer uma mudança por commit (ex: extrair função, renomear, mover)
-4. Executar testes após cada mudança: `npm test`
+4. Executar testes após cada mudança: `npx mocha "specs/**/*.spec.js" --exit`
 5. Verificar tipos: `cd frontend && npx tsc --noEmit`
 6. Confirmar que migrations e seeds continuam funcionando
 
