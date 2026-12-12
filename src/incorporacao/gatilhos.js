@@ -50,12 +50,55 @@ const semAcento = (s) => {
     return s.normalize('NFD').replace(/[̀-ͯ]/g, '');
 };
 
+// Só conta o que é executado: nome de script citado em grep, echo, heredoc ou
+// mensagem de commit não dispara a rotina.
+const EXECUTOR = /^(node|py|python[\d.]*|npm|npx)(\.exe|\.cmd)?$/;
+const ENVOLTORIO = /^(docker|docker-compose|timeout|time|nohup|env|cross-env|winpty)$/;
+const base = (t) => t.split(/[\\/]/).pop();
+
+// O texto de cada comando executado: script (ou "npm run x") mais --aplicar, se houver.
+// ponytail: não olha dentro de node -e, bash -c ou scripts que chamam scripts.
+function alvos(comando) {
+    const semHeredoc = comando
+        .replace(/\\\r?\n/g, ' ')
+        .replace(/<<-?\s*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?\n\s*\2(?=\r?\n|$)/g, '$3');
+    const tokens = semHeredoc.match(/"(?:\\.|[^"\\])*"|'[^']*'|[;|&\n()]|[^\s"';|&()]+/g) || [];
+
+    const segmentos = [[]];
+    tokens.forEach((t) => {
+        if (/^[;|&\n()]$/.test(t)) {
+            segmentos.push([]);
+        } else {
+            segmentos[segmentos.length - 1].push(t.replace(/^(["'])([\s\S]*)\1$/, '$2'));
+        }
+    });
+
+    return segmentos.map((seg) => {
+        let s = seg.slice(seg.findIndex((t) => !/^\w+=/.test(t)));
+        if (s.length && ENVOLTORIO.test(base(s[0]))) {
+            s = s.slice(Math.max(0, s.findIndex((t) => EXECUTOR.test(base(t)))));
+        }
+        if (!s.length || IGNORAR.test(s.join(' '))) {
+            return '';
+        }
+        const [prog, ...args] = s;
+        let alvo = '';
+        if (/\.(py|js)$/.test(prog)) {
+            alvo = prog;
+        } else if (/^npm/.test(base(prog))) {
+            const i = args.indexOf('run');
+            alvo = i >= 0 ? `npm run ${args[i + 1]}` : '';
+        } else if (EXECUTOR.test(base(prog)) && !args.some((a) => /^(-e|-c|--check)$/.test(a))) {
+            alvo = args.find((a) => !a.startsWith('-')) || '';
+        }
+        return alvo && args.includes('--aplicar') ? `${alvo} --aplicar` : alvo;
+    });
+}
+
 function detectar(comando) {
-    if (!comando || IGNORAR.test(comando)) {
-        return null;
-    }
+    const lista = comando ? alvos(comando).filter(Boolean) : [];
     const achado = PADROES.find((p) => {
-        return p.re.test(comando);
+        return lista.some((a) => p.re.test(a));
     });
     return achado ? { tipo: achado.tipo, padrao: String(achado.re) } : null;
 }

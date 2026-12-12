@@ -27,6 +27,29 @@ describe('incorporacao/gatilhos', () => {
         expect(detectar('')).to.equal(null);
     });
 
+    it('não dispara quando o nome do script é só texto', () => {
+        [
+            'grep -n "json|tsv" src/db/carregaEscalas.js | head -30',
+            'cat src/db/carregaFinanceiro.js',
+            "cat > a.js <<'EOF'\nnpm run extracoes:importar\nEOF\nnode a.js",
+            'git commit -m "fix: ajusta; node src/db/carregaEscalas.js"',
+            'echo npm run incorporar',
+            'node --check src/db/carregaEscalas.js',
+            'npx mocha specs/x/carregaFinanceiro.spec.js --exit',
+        ].forEach((c) => expect(detectar(c), c).to.equal(null));
+    });
+
+    it('dispara em comando encadeado, com caminho entre aspas ou via docker', () => {
+        [
+            'cd prestacao-vault && py -3.13 convert_prestacao.py --ano 2026',
+            'node "src/db/carregaEscalas.js" vault --aplicar',
+            'docker compose exec api node src/db/carregaFinanceiro.js',
+            'npm run pos-incorporacao -- --pendentes; node src/db/carregaEscalas.js vault',
+            'PYTHONUTF8=1 python prestacao-vault/extrai_escalas.py',
+            'node src/incorporacao/reclassificar.js --unidade=hm --aplicar',
+        ].forEach((c) => expect(detectar(c), c).to.not.equal(null));
+    });
+
     it('infere competência por --ano/--mes, por AAAA-MM e por pasta', () => {
         expect(
             inferirParametros('convert_prestacao.py --ano 2026 --mes marco').competencia,
