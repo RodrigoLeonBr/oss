@@ -3,6 +3,7 @@
 Uso: python src/db/extraiFinanceiro.py <planilha.xlsx | demonstrativo.pdf>...
 xlsx: cada aba = <UNIDADE> <CONTA> (ex.: "HMA CUSTEIO", "UPA PROVISÃO").
 pdf: impressão de uma aba do mesmo modelo (lida com `pdftotext -table`, xpdf); unidade/conta do "Unidade: X (CONTA)".
+xlsx mensal "NOVA PC" (aba "1.CONCILIAÇÃO BANCÁRIA"): ver ler_mensal.
 Só lê os meses do "Período:". Um JSON por arquivo de entrada.
 Saída crua (rótulos como na planilha); classificação e validação ficam em carregaFinanceiro.js.
 """
@@ -86,6 +87,70 @@ def ler_aba(ws):
     return out
 
 
+def fecha_centavos(linhas, total):
+    """Rateios com meio centavo na planilha: ajusta as subcontas de maior erro de arredondamento até fechar
+    no total do grupo. Só corrige 1 centavo por linha fracionada; diferença maior fica para a carga recusar."""
+    dif = round((total - sum(x['valores'][0] for x in linhas)) * 100)
+    passo = 1 if dif > 0 else -1
+    frac = [x for x in linhas if abs(x['bruto'] * 100 - round(x['bruto'] * 100)) > 1e-3]
+    if 0 < abs(dif) <= len(frac):
+        frac.sort(key=lambda x: passo * (x['bruto'] - x['valores'][0]), reverse=True)
+        for x in frac[:abs(dif)]:
+            x['valores'] = [round(x['valores'][0] + passo / 100, 2)]
+
+
+def ler_mensal(wb, nome):
+    """Prestação mensal (modelo "NOVA PC"): conciliação bancária + demonstrativo 3, um mês, uma unidade.
+    Pasta de custeio = colunas municipal+federal+estadual da conciliação; a de provisão = coluna municipal (a conta é municipal)
+    (a coluna de provisão do arquivo de custeio vem desatualizada e as demais do arquivo de provisão vêm #REF!)."""
+    conta = 'PROVISAO' if 'PROVIS' in sem_acento(nome) else 'CUSTEIO'
+    conc = next(w for w in wb.worksheets if sem_acento(w.title) == '1.CONCILIACAO BANCARIA')
+    cols = (5,) if conta == 'PROVISAO' else (5, 6, 7)
+    campos, unidade, per = {}, None, None
+    for r in conc.iter_rows(values_only=True):
+        cel = [txt(v) for v in r if txt(v)]
+        t = sem_acento(cel[0]) if cel else ''
+        periodo = next((m for c in cel if (m := re.match(r'\d\d/(\d\d)/(\d{4}) A ', c.upper()))), None)
+        if periodo:
+            unidade, per = sem_acento(cel[0]), periodo
+        elif ':' in t:
+            campos[t.split(':')[0]] = round(sum(num(r[c]) for c in cols), 2)
+
+    # valores que este leitor não sabe classificar: se aparecerem, parar em vez de perder dinheiro
+    for chave, v in campos.items():
+        if v and chave.startswith(('TRANSFERENCIA', 'DEVOLUCAO', 'CHEQUE', 'OUTRAS', 'ESTORNO')):
+            raise SystemExit(f'{nome}: "{chave}" = {v} sem tratamento no leitor mensal')
+
+    grupos, despesas, total = [], [], 0.0
+    demo = [w for w in wb.worksheets if sem_acento(w.title).startswith('3.DEMONT')]
+    for r in demo[0].iter_rows(max_col=5, values_only=True) if demo else []:
+        cod, desc = txt(r[2]), txt(r[3])
+        linha = {'codigo': cod, 'nome': desc, 'valores': [num(r[4])], 'bruto': r[4] or 0}
+        if re.fullmatch(r'\d+\.0', cod):
+            grupos.append(linha)
+        elif re.fullmatch(r'\d+\.\d+', cod):
+            despesas.append(linha)
+    for g in grupos:
+        pref = int(g['codigo'].split('.')[0])
+        fecha_centavos([d for d in despesas if int(d['codigo'].split('.')[0]) == pref], g['valores'][0])
+    for d in despesas + grupos:
+        del d['bruto']
+    total = round(sum(g['valores'][0] for g in grupos), 2)
+    saidas = round(campos['PAGAMENTOS/TRANSFERENCIAS (SAIDAS)'] + campos['DESPESAS BANCARIAS'], 2)
+    if abs(total - saidas) > 0.01:
+        raise SystemExit(f'{nome}: demonstrativo {total} != saídas do banco {saidas}')
+
+    # rendimento líquido de IR/IOF, como na planilha consolidada (a despesa de aplicação vem negativa)
+    rend = round(campos['RENDIMENTOS DE APLICACAO FINANCEIRA'] - abs(campos['DESPESAS COM APLICACAO FINANCEIRA']), 2)
+    repasse = campos['DEPOSITOS DE CLIENTES (CONVENIOS)']
+    return {'aba': f'{unidade} {conta}', 'unidade': unidade, 'conta': conta,
+            'meses': [f'{per[2]}-{per[1]}-01'], 'saldo_anterior': campos['SALDO ANTERIOR'],
+            'receitas': [{'nome': 'Repasse Secretaria de Saúde', 'valores': [repasse]},
+                         {'nome': 'Rendimento de Aplicação Financeira', 'valores': [rend]}],
+            'total_receitas': [round(repasse + rend, 2)], 'grupos': grupos, 'despesas': despesas,
+            'total_despesas': [total], 'movimentos': [], 'saldo': [campos['SALTO ATUAL' if 'SALTO ATUAL' in campos else 'SALDO ATUAL']]}
+
+
 DINHEIRO = re.compile(r'^-?[\d.]+,\d{2}$')
 
 
@@ -161,7 +226,9 @@ def main(arq):
         dados = {'arquivo': p.name, 'abas': [ler_pdf(p)]}
     else:
         wb = openpyxl.load_workbook(p, data_only=True)
-        dados = {'arquivo': p.name, 'abas': [ler_aba(ws) for ws in wb.worksheets]}
+        mensal = any(sem_acento(t) == '1.CONCILIACAO BANCARIA' for t in (w.title for w in wb.worksheets))
+        abas = [ler_mensal(wb, p.name)] if mensal else [ler_aba(ws) for ws in wb.worksheets]
+        dados = {'arquivo': p.name, 'abas': abas}
     destino = p.with_name(p.stem + '.financeiro.json')
     destino.write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding='utf-8')
     for a in dados['abas']:

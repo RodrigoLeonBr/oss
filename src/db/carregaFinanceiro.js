@@ -566,7 +566,8 @@ async function carregar(numeroContrato, arquivos, { dryRun = false } = {}) {
             ]) {
                 await q(
                     `DELETE FROM ${tb} WHERE unidade_id = ? AND conta = ? AND mes_referencia IN (?)`,
-                    [idDe[a.unidade], a.conta, [a.mesAnterior, ...a.meses]],
+                    // mês anterior: só o saldo inicial é regravado; apagar execução/movimentos dele destrói o mês já carregado
+                    [idDe[a.unidade], a.conta, tb === 'tb_saldo_conta' ? [a.mesAnterior, ...a.meses] : a.meses],
                     t,
                 );
             }
@@ -652,4 +653,4 @@ if (require.main === module) {
     }
 }
 
-module.exports = { carregar, processaAba, classifica };
+module.exports = { carregar, processaAba, classifica, codDespesa };
