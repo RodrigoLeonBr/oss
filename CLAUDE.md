@@ -19,6 +19,12 @@ Regras modulares em `.claude/rules/` (um tópico por arquivo). As sem `paths:` c
 
 Procedimentos sob demanda em `.claude/skills/` (ex.: `release`, `incorporacao`). Slash commands em `.claude/commands/` (`/review`, `/incorporar`). Notas pessoais em `CLAUDE.local.md` (fora do git).
 
+## Arquivo mãe de memória (`MAPA-MEMORIA.md`)
+
+`MAPA-MEMORIA.md` na raiz (fora do git) é o índice-mestre de todas as camadas de memória: instruções, regras, skills, memória automática do Claude, estado do vault, logs de incorporação, specs. Para cada uma diz onde fica e para que serve, e mantém um diário de ações. **Atualize-o na mesma sessão** quando:
+- criar, atualizar ou remover um arquivo de memória (memória automática, regra, skill, spec ou plano): ajuste a tabela da camada;
+- concluir ação ou programação relevante (carga de dados, migração, módulo ou tela nova, cadastro de mapa, achado de auditoria): acrescente uma linha no **Diário de ações**, com data, o que foi feito e onde ficou registrado.
+
 ## Incorporação: hook e etapa de memória
 
 - `.claude/settings.json` registra um hook `PostToolUse` (`.claude/hooks/pos-incorporacao.js`). Quando um comando Bash converte, carrega ou importa dados da prestação (padrões em `src/incorporacao/gatilhos.js`), o hook roda `npm run pos-incorporacao` e devolve um aviso com o registro e as pendências de memória.

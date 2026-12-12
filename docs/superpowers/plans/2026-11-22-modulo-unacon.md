@@ -422,6 +422,7 @@ git commit -m "feat(unacon): navegacao, menu lateral e rotas do modulo unacon"
   - Tabela nominal de agendamentos com status Atendido/Ausente e Município de origem.
 - [ ] **Step 4: Criar `UnaconQuimioPage.tsx` e `UnaconExamesPage.tsx`**
   - Acompanhamento de sessões por protocolo e exames de tomografia/ultrassom.
+  - Quimio: tabela mensal SIA × informado nos 4 grupos da spec §4.4 (Hormonioterapia, Quimioterapia IV, Procedimentos especiais, Outras APACs) e razão sessões/APAC, com alerta fora de 1,1–1,3.
 - [ ] **Step 5: Criar `UnaconLinhaCuidadoPage.tsx`**
   - Destaque para o cumprimento da Lei dos 60 dias (casos com mais de 60 dias em destaque de alerta).
   - Taxas de nutrição, psicologia, eventos adversos e internações.

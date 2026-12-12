@@ -31,6 +31,7 @@ yarn.lock
 
 # memória pessoal / permissões locais (não versionar)
 CLAUDE.local.md
+MAPA-MEMORIA.md
 .claude/settings.local.json
 
 # credenciais geradas pelo seed (senhas em claro) — NÃO versionar
@@ -63,3 +64,6 @@ seed-credenciais.local.json
 
 # Dumps do banco (contêm dados pessoais/LGPD) — nunca versionar
 /backups
+
+# documentos de trabalho (fora do git)
+economicidade/

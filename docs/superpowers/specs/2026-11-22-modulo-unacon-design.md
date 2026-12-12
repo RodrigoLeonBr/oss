@@ -155,6 +155,22 @@ Histórico de cargas e importações de planilhas externas (Sistema Conecta).
   - Nível 2 (Fuzzy): Nome normalizado idêntico + mesmo mês de competência + procedimento correlato.
   - Nível 3 (Divergência): Mesmo paciente e competência, mas com divergência no código SIGTAP ou município de residência.
 
+### 4.4 Quebra das APACs oncológicas (tela Quimioterapia & Tratamentos)
+
+O indicador `UNA-QT-QT-01` (Sessões de Quimioterapia) soma, na prestação da OSS, hormonioterapia (oral e injetável), quimioterapia infusional e medicações de suporte. O SIA não registra sessão: a APAC oncológica é **uma por paciente por mês** (`s_pap.PAP_QT_P` máx. 1). A tela mostra, por competência, o SIA quebrado em quatro grupos lado a lado com o informado:
+
+| Grupo | Regra no banco `producao` (CNES 2058790) |
+|---|---|
+| Hormonioterapia | `s_pap.PAP_PA LIKE '0304%'` e `procedimento.procedimento LIKE 'HORMONIOTERAPIA%'` |
+| Quimioterapia (IV) | formas `030402`–`030407` que não são hormonioterapia (inclui poliquimio/anti-HER2 e intravesical) |
+| Procedimentos especiais | forma `030408` (inibidor da osteólise, fator estimulante de colônias) |
+| Outras APACs | APACs do CNES fora de `0304` (ex.: `0305` TRS, `0409`, `0418`, `0702`). O CNES é o do hospital inteiro: informativo, fora da soma de sessões |
+
+- Fonte única da classificação: um helper puro (`classificarApacOnco(codigo, nome)`) com self-check, reutilizado pela tela e pela conciliação.
+- Razão esperada (SIA jan–ago/2026): sessões informadas ≈ 1,2 × APACs `0304`; hormônio ≈ 1:1; QT IV ≈ 1,7 sessão por APAC. Fora de 1,1–1,3 no total é alerta.
+- Ponte de Produção: `tb_mapa_producao` do QT-01 aponta para as formas `030402`–`030408` (SIA). Divergência de +15 a +25% é o esperado, não erro.
+- `s_apa` está incompleto (o join por CNS cai a zero em alguns meses): contagem por paciente único só após conferir a carga.
+
 ---
 
 ## 5. Rotas de API Backend (`src/routes/unaconRoute.js`)
